@@ -1,8 +1,0 @@
-[project]
-name = "garmin-coach"
-version = "0.1.0"
-requires-python = ">=3.12"
-dependencies = [
-    "curl-cffi>=0.16.3",
-    "garminconnect>=0.3.19",
-]

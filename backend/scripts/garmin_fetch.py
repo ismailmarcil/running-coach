@@ -3,7 +3,7 @@ import json
 import zipfile
 from pathlib import Path
 
-from garmin_login import login  
+from garmin_login import login
 
 OUT = Path("data/raw")
 OUT.mkdir(parents=True, exist_ok=True)

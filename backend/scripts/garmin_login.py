@@ -19,7 +19,8 @@ def login()-> Garmin:
     except Exception as e:
         print(f"Pas de tokens valides ({type(e).__name__}), connexion complète…")
 
-    #si ça ne marche pas, on demande le login, le mdp et le MFA puis on sauve les tokens pour la prochaine fois
+    #si ça ne marche pas, on demande le login, le mdp et le MFA 
+    #Puis on sauve les tokens pour la prochaine fois
     email = input("Email Garmin : ")
     password = getpass("Mot de passe Garmin : ")
     client = Garmin(

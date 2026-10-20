@@ -11,3 +11,7 @@ garmin_tokens.json
 *.zip
 your_data/
 data/
+
+#Documentation et instrcutions claude.
+claude.md
+docs/
