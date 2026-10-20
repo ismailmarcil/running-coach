@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Secrets et données personnelles
+.env
+.garminconnect/
+garmin_tokens.json
+*.fit
+*.zip
+your_data/
+data/
