@@ -11,7 +11,7 @@ from coach.sources.contract import ActivityRef
 
 
 class RawStore:
-    """Reads and writes raw activity files under a root directory."""
+    """Reads and writes raw activity files (.fit) under a root directory."""
 
     def __init__(self, root: Path) -> None:
         self._root = root
@@ -30,6 +30,7 @@ class RawStore:
         _write_atomic(self._fit_path(ref), fit_bytes)
 
     def _fit_path(self, ref: ActivityRef) -> Path:
+        """on lui donne un ActivityRef et il nous rend le path ou le fit doit etre stocké"""
         return self._root / ref.source / "fit" / f"{ref.external_id}.fit"
 
     def _json_path(self, ref: ActivityRef) -> Path:
