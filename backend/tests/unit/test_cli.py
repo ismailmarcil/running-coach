@@ -1,0 +1,145 @@
+"""Unit tests for the CLI: what is printed and the exit code.
+
+The CLI is a thin layer, so the code it calls (login, resume_session, sync) is replaced
+by fakes with `monkeypatch`: these tests check only the CLI's own job, with no network.
+"""
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from coach import cli
+from coach.ingestion.sync import SyncReport
+from coach.sources.errors import SourceAuthError
+
+runner = CliRunner()  # runs a command in-process and captures its output and exit code
+
+
+@pytest.fixture(autouse=True)
+def isolated_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the settings at tmp_path, so no test touches the real data/ or tokens."""
+    monkeypatch.setenv("COACH_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GARMINTOKENS", str(tmp_path / "tokens"))
+    monkeypatch.setenv("COACH_SYNC_DELAY_S", "0")
+
+
+def fake_sync_returning(report: SyncReport, calls: list[dict[str, Any]] | None = None):
+    """Build a replacement for `sync` that returns `report` and records its arguments."""
+
+    def fake_sync(source: Any, store: Any, since: datetime, delay_s: float) -> SyncReport:
+        if calls is not None:
+            calls.append({"since": since, "delay_s": delay_s})
+        return report
+
+    return fake_sync
+
+
+def use_fake_garmin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the real Garmin session and source: `sync` is faked anyway."""
+    monkeypatch.setattr(cli, "resume_session", lambda tokenstore: object())
+    monkeypatch.setattr(cli, "GarminConnectSource", lambda garmin: object())
+
+
+# ---- coach sync ----
+
+
+def test_sync_without_session_suggests_login_and_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec: missing or invalid tokens -> message pointing to `coach login`, exit code != 0."""
+
+    def no_session(tokenstore: Path) -> None:
+        raise SourceAuthError("No valid Garmin session, run `coach login`")
+
+    monkeypatch.setattr(cli, "resume_session", no_session)
+
+    result = runner.invoke(cli.app, ["sync"])
+
+    assert result.exit_code == 1
+    assert "coach login" in result.output
+
+
+def test_sync_prints_the_report_and_exits_with_0(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fake_garmin(monkeypatch)
+    report = SyncReport(imported=3, already_present=5, failed=(), rate_limited=False)
+    monkeypatch.setattr(cli, "sync", fake_sync_returning(report))
+
+    result = runner.invoke(cli.app, ["sync"])
+
+    assert result.exit_code == 0
+    assert "Imported: 3" in result.output
+    assert "Already present: 5" in result.output
+    assert "Failed: 0" in result.output
+
+
+def test_sync_stopped_by_rate_limit_prints_partial_report_and_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_fake_garmin(monkeypatch)
+    report = SyncReport(imported=1, already_present=0, failed=(), rate_limited=True)
+    monkeypatch.setattr(cli, "sync", fake_sync_returning(report))
+
+    result = runner.invoke(cli.app, ["sync"])
+
+    assert result.exit_code == 1
+    assert "Imported: 1" in result.output
+    assert "rate limit" in result.output
+
+
+def test_sync_with_failed_activities_lists_their_ids_and_exits_with_1(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_fake_garmin(monkeypatch)
+    report = SyncReport(imported=2, already_present=0, failed=("42",), rate_limited=False)
+    monkeypatch.setattr(cli, "sync", fake_sync_returning(report))
+
+    result = runner.invoke(cli.app, ["sync"])
+
+    assert result.exit_code == 1
+    assert "Failed: 1" in result.output
+    assert "42" in result.output
+
+
+def test_sync_passes_since_option_and_delay_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fake_garmin(monkeypatch)
+    calls: list[dict[str, Any]] = []
+    report = SyncReport(imported=0, already_present=0, failed=(), rate_limited=False)
+    monkeypatch.setattr(cli, "sync", fake_sync_returning(report, calls))
+
+    runner.invoke(cli.app, ["sync", "--since", "2026-03-15"])
+
+    assert calls == [{"since": datetime(2026, 3, 15, tzinfo=UTC), "delay_s": 0.0}]
+
+
+def test_sync_rejects_a_badly_formatted_date() -> None:
+    result = runner.invoke(cli.app, ["sync", "--since", "15/03/2026"])
+
+    assert result.exit_code != 0
+
+
+# ---- coach login ----
+
+
+def test_login_success_never_prints_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "login", lambda email, password, prompt_mfa, tokenstore: None)
+
+    result = runner.invoke(cli.app, ["login"], input="me@example.com\nsecret-password\n")
+
+    assert result.exit_code == 0
+    assert "Logged in" in result.output
+    assert "secret-password" not in result.output  # typed with hide_input, never echoed
+
+
+def test_login_rejected_exits_with_1(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rejected_login(email: str, password: str, prompt_mfa: Any, tokenstore: Path) -> None:
+        raise SourceAuthError("Garmin rejected the credentials or MFA code")
+
+    monkeypatch.setattr(cli, "login", rejected_login)
+
+    result = runner.invoke(cli.app, ["login"], input="me@example.com\nwrong\n")
+
+    assert result.exit_code == 1
+    assert "rejected" in result.output
