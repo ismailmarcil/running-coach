@@ -1,0 +1,60 @@
+"""Domain objects extracted from a FIT file.
+
+Pure data with no dependency: SI units (m, s, m/s, bpm), instants in aware UTC.
+Values are the summaries computed by the watch, never recomputed from the points.
+"""
+
+from dataclasses import dataclass
+from datetime import date, datetime
+
+
+@dataclass(frozen=True)
+class Lap:
+    """One lap as recorded by the watch (often 1 km, or one interval repetition)."""
+
+    index: int  # 1-based, in time order
+    start_time_utc: datetime
+    end_time_utc: datetime
+    distance_m: float
+    timer_time_s: float  # pauses excluded
+    elapsed_time_s: float  # pauses included
+    avg_speed_mps: float | None
+    avg_hr: int | None
+    max_hr: int | None
+    trigger: str | None  # why the lap ended: "distance", "manual", "session_end"...
+
+
+@dataclass(frozen=True)
+class ParsedActivity:
+    """One running activity: the watch summary of the whole run, plus its laps."""
+
+    device_serial: int | None  # with time_created: identifies the same run across sources
+    time_created: datetime
+    sport: str
+    sub_sport: str | None
+    start_time_utc: datetime
+    start_time_local: datetime  # naive wall-clock time where the run took place
+    distance_m: float
+    timer_time_s: float  # pauses excluded: the "duration" used by the analyses
+    elapsed_time_s: float  # pauses included
+    avg_speed_mps: float | None
+    avg_hr: int | None
+    max_hr: int | None
+    laps: tuple[Lap, ...]
+
+    @property
+    def has_hr(self) -> bool:
+        return self.avg_hr is not None
+
+    @property
+    def local_date(self) -> date:
+        """Day of the run in local time: decides which day and ISO week it belongs to."""
+        return self.start_time_local.date()
+
+    @property
+    def iso_year(self) -> int:
+        return self.local_date.isocalendar().year
+
+    @property
+    def iso_week(self) -> int:
+        return self.local_date.isocalendar().week

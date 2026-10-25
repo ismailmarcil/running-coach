@@ -2,7 +2,7 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : seul l'import depuis Garmin Connect (`coach login` et `coach sync`) est disponible. Le traitement des fichiers, les analyses, le dashboard et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`) et la lecture des fichiers FIT (`coach inspect`) sont disponibles. Le stockage en base, les analyses, le dashboard et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
 
@@ -91,6 +91,20 @@ Tu peux la relancer autant de fois que tu veux : seules les nouvelles sorties so
 
 **Codes de sortie** : `0` si tout s'est bien passé, `1` sinon (session absente ou expirée, limite de Garmin atteinte, activité en erreur).
 
+### `coach inspect` : voir ce qui est extrait d'un fichier FIT
+
+```bash
+uv run coach inspect ../data/raw/garmin/fit/<activityId>.fit
+```
+
+La commande lit un fichier FIT et affiche ce que l'application en extrait, **sans rien enregistrer** :
+- le résumé de la sortie : date et heure (UTC et locale), distance, temps, vitesse moyenne, FC moyenne et maximale, semaine ISO ;
+- le détail de chaque tour (*lap*), sous forme de tableau.
+
+Les valeurs sont affichées brutes, dans les unités internes : mètres, secondes, m/s, bpm. Utile pour comparer avec Garmin Connect, ou pour savoir quelles données sont disponibles pour les analyses.
+
+Un fichier illisible, ou qui n'est pas une sortie de course, affiche `Cannot parse …` et renvoie le code de sortie `1`.
+
 ### Messages d'erreur fréquents
 
 | Message | Cause | Solution |
@@ -98,6 +112,8 @@ Tu peux la relancer autant de fois que tu veux : seules les nouvelles sorties so
 | `No valid Garmin session, run coach login` | Tokens absents ou expirés | Lancer `uv run coach login` |
 | `Garmin rejected the credentials or MFA code` | Email, mot de passe ou code MFA incorrect | Relancer `coach login` |
 | `Stopped by Garmin rate limit` | Trop de requêtes envoyées à Garmin | Attendre un peu, puis relancer `coach sync` |
+| `Cannot parse … Not a run` | Le fichier FIT n'est pas une sortie de course | Normal : seules les courses sont exploitées |
+| `Cannot parse … Missing field: local_timestamp` | Le FIT ne donne pas l'heure locale (appareil non Garmin) | Pas encore pris en charge |
 
 ## 5. Où sont mes données ?
 

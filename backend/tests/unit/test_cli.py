@@ -16,6 +16,7 @@ from coach.ingestion.sync import SyncReport
 from coach.sources.errors import SourceAuthError
 
 runner = CliRunner()  # runs a command in-process and captures its output and exit code
+FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 
 
 @pytest.fixture(autouse=True)
@@ -143,3 +144,32 @@ def test_login_rejected_exits_with_1(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result.exit_code == 1
     assert "rejected" in result.output
+
+
+# ---- coach inspect ----
+
+
+def test_inspect_prints_activity_fields_and_laps() -> None:
+    result = runner.invoke(cli.app, ["inspect", str(FIXTURES_DIR / "23012624490.fit")])
+
+    assert result.exit_code == 0
+    assert "distance_m" in result.output
+    assert "4999.09" in result.output
+    assert "2026-05-25 22:10:27" in result.output  # local start time (Morocco, UTC+1)
+    assert "Laps (5)" in result.output
+
+
+def test_inspect_invalid_file_exits_with_1(tmp_path: Path) -> None:
+    bad_file = tmp_path / "bad.fit"
+    bad_file.write_bytes(b"not a FIT file")
+
+    result = runner.invoke(cli.app, ["inspect", str(bad_file)])
+
+    assert result.exit_code == 1
+    assert "Cannot parse bad.fit" in result.output
+
+
+def test_inspect_missing_file_is_rejected(tmp_path: Path) -> None:
+    result = runner.invoke(cli.app, ["inspect", str(tmp_path / "missing.fit")])
+
+    assert result.exit_code != 0

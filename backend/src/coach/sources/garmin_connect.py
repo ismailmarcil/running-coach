@@ -1,6 +1,5 @@
 """Garmin Connect data source implementation."""
 
-
 import io
 import zipfile
 from collections.abc import Callable, Iterator
@@ -28,9 +27,10 @@ SOURCE_NAME = "garmin"
 GARMIN_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
-#----Session-----
+# ----Session-----
 
-def login(email:str, password:str, prompt_mfa: Callable[[], str], tokenstore: Path) -> Garmin: 
+
+def login(email: str, password: str, prompt_mfa: Callable[[], str], tokenstore: Path) -> Garmin:
     """Login to Garmin Connect, return a client, and save token to tokenstore."""
     garmin = Garmin(email, password, prompt_mfa=prompt_mfa)
     try:
@@ -49,7 +49,9 @@ def resume_session(tokenstore: Path) -> Garmin:
         raise SourceAuthError("No valid Garmin session, run `coach login`") from e
     return garmin
 
-#----Source -----
+
+# ----Source -----
+
 
 @contextmanager
 def _translate_errors() -> Iterator[None]:
@@ -64,18 +66,17 @@ def _translate_errors() -> Iterator[None]:
         raise SourceError(f"Garmin connection error: {e}") from e
 
 
-
-class GarminConnectSource: 
+class GarminConnectSource:
     """Garmin Connect data source implementation."""
 
     name = SOURCE_NAME
-    
+
     def __init__(self, garmin: Garmin) -> None:
         self._garmin = garmin
 
     def list_activities(self, since: datetime) -> list[ActivityRef]:
         """Running activities started on or after 'since', the oldest first."""
-        
+
         today = datetime.now(UTC).date()
         with _translate_errors():
             raw_activities = self._garmin.get_activities_by_date(
@@ -94,7 +95,9 @@ class GarminConnectSource:
             )
         return _extract_single_fit(zip_bytes)
 
-#----Helpers-----
+
+# ----Helpers-----
+
 
 def _to_ref(activity: dict[str, Any]) -> ActivityRef:
     start = datetime.strptime(activity["startTimeGMT"], GARMIN_DATETIME_FORMAT).replace(tzinfo=UTC)
@@ -104,6 +107,7 @@ def _to_ref(activity: dict[str, Any]) -> ActivityRef:
         start_time=start,
         summary=activity,
     )
+
 
 def _extract_single_fit(zip_bytes: bytes) -> bytes:
     try:

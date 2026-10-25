@@ -8,6 +8,7 @@ __pycache__/
 .garminconnect/
 garmin_tokens.json
 *.fit
+!backend/tests/fixtures/*.fit
 *.zip
 your_data/
 data/

@@ -1,5 +1,6 @@
 """Errors raised by data sources (Garmin, imported FIT files, demo etc)."""
 
+
 class SourceError(Exception):
     """Base class for all data source errors."""
 

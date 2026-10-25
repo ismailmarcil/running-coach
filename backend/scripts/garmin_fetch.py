@@ -12,14 +12,18 @@ client = login()
 activities = client.get_activities(0, 5)
 runs = [a for a in activities if "running" in a["activityType"]["typeKey"]]
 for a in runs:
-    print(a["activityId"], a["startTimeLocal"], a["activityType"]["typeKey"],
-          f'{a["distance"] / 1000:.2f} km')
+    print(
+        a["activityId"],
+        a["startTimeLocal"],
+        a["activityType"]["typeKey"],
+        f"{a['distance'] / 1000:.2f} km",
+    )
 run = runs[0]
 aid = run["activityId"]
 (OUT / f"{aid}_summary.json").write_text(json.dumps(run, indent=2, ensure_ascii=False))
 
 
-data=client.download_activity(aid, dl_fmt=client.ActivityDownloadFormat.ORIGINAL)
+data = client.download_activity(aid, dl_fmt=client.ActivityDownloadFormat.ORIGINAL)
 with zipfile.ZipFile(io.BytesIO(data)) as z:
     print("\nContenu du zip :", z.namelist())
     z.extractall(OUT)

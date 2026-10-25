@@ -3,13 +3,18 @@
 Thin layer: read the input, call the code, print the result. No business logic here.
 """
 
+from dataclasses import fields
 from datetime import datetime
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
 from coach.config import Settings
+from coach.domain.models import Lap
 from coach.ingestion.sync import compute_since, sync
+from coach.parsing.errors import FitParseError
+from coach.parsing.fit_parser import parse_fit
 from coach.sources.errors import SourceAuthError, SourceRateLimitError
 from coach.sources.garmin_connect import GarminConnectSource, login, resume_session
 from coach.storage.raw_store import RawStore
@@ -55,3 +60,34 @@ def sync_command(
         typer.echo("Stopped by Garmin rate limit: run `coach sync` again later.", err=True)
     if report.rate_limited or report.failed:
         raise typer.Exit(code=1)
+
+
+@app.command("inspect")
+def inspect_command(
+    fit_file: Annotated[Path, typer.Argument(exists=True, dir_okay=False, help="FIT file.")],
+) -> None:
+    """Show what the parser extracts from a FIT file (raw SI values; nothing is stored)."""
+    try:
+        activity = parse_fit(fit_file.read_bytes())
+    except FitParseError as e:
+        typer.echo(f"Cannot parse {fit_file.name}: {e}", err=True)
+        raise typer.Exit(code=1) from e
+
+    # Every field of the dataclass, so a field added to the domain shows up here too.
+    typer.echo("ParsedActivity")
+    for field in fields(activity):
+        if field.name != "laps":
+            typer.echo(f"  {field.name:<18} {getattr(activity, field.name)}")
+    for name in ("has_hr", "local_date", "iso_year", "iso_week"):
+        typer.echo(f"  {name:<18} {getattr(activity, name)}  (computed)")
+
+    typer.echo(f"\nLaps ({len(activity.laps)})")
+    names = [field.name for field in fields(Lap)]
+    rows = [[str(getattr(lap, name)) for name in names] for lap in activity.laps]
+    widths = [len(name) for name in names]  # each column as wide as its longest text
+    for row in rows:
+        for i, text in enumerate(row):
+            widths[i] = max(widths[i], len(text))
+    for line in [names, *rows]:
+        cells = [text.ljust(width) for text, width in zip(line, widths, strict=True)]
+        typer.echo("  " + "  ".join(cells))
