@@ -1,0 +1,48 @@
+"""Read models returned by the analyses: built on demand from the database, never stored.
+
+Shared by the API (serialized to JSON) and, later, the coach (tool results).
+SI units: conversions to km or min/km happen only for display, in the front end.
+"""
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ActivityCard(BaseModel):
+    """One run, as shown in a list."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: int  # database id: used in /api/activities/{id}, may change after a rebuild
+    title: str  # Garmin Connect name, else "Course du <local date>"
+    start_time_local: datetime  # naive wall-clock time where the run took place
+    distance_m: float
+    duration_s: float  # timer time: pauses excluded
+    avg_pace_s_per_km: float | None  # None when the distance is 0
+    avg_hr: int | None
+
+
+class LapSummary(BaseModel):
+    """One lap of a run, as shown in the detail view."""
+
+    model_config = ConfigDict(frozen=True)
+
+    index: int  # 1-based
+    start_time_local: datetime
+    end_time_local: datetime
+    distance_m: float
+    duration_s: float
+    avg_pace_s_per_km: float | None
+    avg_hr: int | None
+    max_hr: int | None
+    trigger: str | None  # why the lap ended: "distance", "manual", "session_end"...
+
+
+class ActivityDetail(BaseModel):
+    """One run with all its laps."""
+
+    model_config = ConfigDict(frozen=True)
+
+    card: ActivityCard
+    laps: list[LapSummary]
