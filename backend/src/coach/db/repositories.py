@@ -4,8 +4,10 @@ Functions receive a Session and never commit: the caller decides where a transac
 starts and ends (one transaction per activity in `coach process`).
 """
 
+from datetime import date
+
 from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from coach.db.tables import ActivityRow, LapRow
 from coach.domain.models import ParsedActivity
@@ -90,3 +92,21 @@ def insert_activity(
     )
     session.add(row)
     return row
+
+
+def list_activities_between(session: Session, date_from: date, date_to: date) -> list[ActivityRow]:
+    """Activities whose local date is in [date_from, date_to] (both included), newest first.
+
+    Laps are not loaded: a list only needs the activity totals.
+    """
+    query = (
+        select(ActivityRow)
+        .where(ActivityRow.local_date.between(date_from, date_to))
+        .order_by(ActivityRow.start_time_utc.desc())
+    )
+    return list(session.scalars(query))
+
+
+def get_activity(session: Session, activity_id: int) -> ActivityRow | None:
+    """One activity with its laps, or None if the id is unknown."""
+    return session.get(ActivityRow, activity_id, options=[selectinload(ActivityRow.laps)])
