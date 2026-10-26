@@ -1,0 +1,62 @@
+"""Process step: turn the raw zone into database rows (raw/ -> parse_fit -> SQLite).
+
+The database is a derived view: deleting it and processing again rebuilds the same content.
+"""
+
+import hashlib
+from dataclasses import dataclass
+
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
+
+from coach.db import repositories
+from coach.parsing.errors import FitParseError
+from coach.parsing.fit_parser import parse_fit
+from coach.storage.raw_store import RawStore
+
+
+@dataclass(frozen=True)
+class ProcessReport:
+    """Outcome of one `coach process`. Files are labelled "<source>/<external_id>"."""
+
+    processed: int
+    already_present: int
+    duplicates: tuple[tuple[str, str], ...]  # (file, activity it duplicates)
+    failed: tuple[tuple[str, str], ...]  # (file, reason): unreadable, not a run...
+
+
+def process(store: RawStore, engine: Engine) -> ProcessReport:
+    """Insert every raw FIT not yet in the database. One transaction per file."""
+    processed = 0
+    already_present = 0
+    duplicates: list[tuple[str, str]] = []
+    failed: list[tuple[str, str]] = []
+
+    for source, external_id in store.list_fit_files():
+        label = f"{source}/{external_id}"
+        # COMMIT when the block ends normally (including `continue`), ROLLBACK on an exception:
+        # an activity is never stored without all its laps.
+        with Session(engine) as session, session.begin():
+            if repositories.is_processed(session, source, external_id):
+                already_present += 1
+                continue
+
+            data = store.read_fit(source, external_id)
+            try:
+                activity = parse_fit(data)
+            except FitParseError as e:  # NotRunningError included
+                failed.append((label, str(e)))
+                continue
+
+            sha256 = hashlib.sha256(data).hexdigest()
+            duplicate = repositories.find_duplicate(session, activity, sha256)
+            if duplicate is not None:
+                duplicates.append((label, f"{duplicate.source}/{duplicate.external_id}"))
+                continue
+
+            summary = store.read_summary(source, external_id) or {}
+            name = summary.get("activityName")  # title given in Garmin Connect, if any
+            repositories.insert_activity(session, source, external_id, sha256, name, activity)
+            processed += 1
+
+    return ProcessReport(processed, already_present, tuple(duplicates), tuple(failed))

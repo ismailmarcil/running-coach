@@ -173,3 +173,48 @@ def test_inspect_missing_file_is_rejected(tmp_path: Path) -> None:
     result = runner.invoke(cli.app, ["inspect", str(tmp_path / "missing.fit")])
 
     assert result.exit_code != 0
+
+
+# ---- coach process ----
+
+
+def copy_fixture_to_raw(tmp_path: Path, activity_id: str) -> None:
+    """Put a real fixture in the raw zone pointed at by COACH_DATA_DIR (see isolated_settings)."""
+    fit_dir = tmp_path / "data" / "raw" / "garmin" / "fit"
+    fit_dir.mkdir(parents=True, exist_ok=True)
+    (fit_dir / f"{activity_id}.fit").write_bytes((FIXTURES_DIR / f"{activity_id}.fit").read_bytes())
+
+
+def test_process_creates_the_database_and_prints_the_report(tmp_path: Path) -> None:
+    """Real run, no fake: also checks that the Alembic migrations create the tables."""
+    copy_fixture_to_raw(tmp_path, "21405677361")
+    copy_fixture_to_raw(tmp_path, "23012624490")
+
+    result = runner.invoke(cli.app, ["process"])
+
+    assert result.exit_code == 0
+    assert "Processed: 2" in result.output
+    assert "Failed: 0" in result.output
+    assert (tmp_path / "data" / "coach.db").exists()
+
+
+def test_second_process_reports_already_present(tmp_path: Path) -> None:
+    copy_fixture_to_raw(tmp_path, "21405677361")
+    runner.invoke(cli.app, ["process"])
+
+    result = runner.invoke(cli.app, ["process"])
+
+    assert result.exit_code == 0
+    assert "Processed: 0" in result.output
+    assert "Already present: 1" in result.output
+
+
+def test_process_with_unreadable_file_lists_it_and_exits_with_1(tmp_path: Path) -> None:
+    copy_fixture_to_raw(tmp_path, "21405677361")
+    (tmp_path / "data" / "raw" / "garmin" / "fit" / "broken.fit").write_bytes(b"not a FIT")
+
+    result = runner.invoke(cli.app, ["process"])
+
+    assert result.exit_code == 1
+    assert "Processed: 1" in result.output
+    assert "garmin/broken" in result.output

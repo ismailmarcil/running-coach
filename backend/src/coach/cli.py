@@ -11,7 +11,9 @@ from typing import Annotated
 import typer
 
 from coach.config import Settings
+from coach.db.engine import make_engine, upgrade_schema
 from coach.domain.models import Lap
+from coach.ingestion.process import process
 from coach.ingestion.sync import compute_since, sync
 from coach.parsing.errors import FitParseError
 from coach.parsing.fit_parser import parse_fit
@@ -59,6 +61,26 @@ def sync_command(
     if report.rate_limited:
         typer.echo("Stopped by Garmin rate limit: run `coach sync` again later.", err=True)
     if report.rate_limited or report.failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("process")
+def process_command() -> None:
+    """Parse the FIT files of data/raw/ and store the runs in the database (data/coach.db)."""
+    settings = Settings()
+    engine = make_engine(settings.db_path)
+    upgrade_schema(engine)  # creates or updates the tables: no separate setup command
+    report = process(RawStore(settings.data_dir / "raw"), engine)
+
+    typer.echo(f"Processed: {report.processed}")
+    typer.echo(f"Already present: {report.already_present}")
+    typer.echo(f"Duplicates: {len(report.duplicates)}")
+    for label, original in report.duplicates:
+        typer.echo(f"  {label} (same run as {original})")
+    typer.echo(f"Failed: {len(report.failed)}")
+    for label, reason in report.failed:
+        typer.echo(f"  {label}: {reason}")
+    if report.failed:
         raise typer.Exit(code=1)
 
 

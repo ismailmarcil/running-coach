@@ -2,7 +2,7 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`) et la lecture des fichiers FIT (`coach inspect`) sont disponibles. Le stockage en base, les analyses, le dashboard et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`) et leur stockage en base SQLite (`coach process`) sont disponibles. Les analyses, le dashboard et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
 
@@ -91,6 +91,30 @@ Tu peux la relancer autant de fois que tu veux : seules les nouvelles sorties so
 
 **Codes de sortie** : `0` si tout s'est bien passé, `1` sinon (session absente ou expirée, limite de Garmin atteinte, activité en erreur).
 
+### `coach process` : ranger tes sorties dans la base
+
+```bash
+uv run coach process
+```
+
+La commande lit tous les fichiers FIT téléchargés (`data/raw/`) et enregistre chaque sortie, avec ses tours, dans une base SQLite (`data/coach.db`). C'est cette base que les analyses utiliseront.
+
+- La base est créée au premier lancement, et mise à jour automatiquement si l'application évolue : aucune autre commande à lancer.
+- Seuls les fichiers pas encore traités sont lus : tu peux la relancer après chaque `coach sync`.
+- Une même sortie arrivée deux fois (par exemple par deux sources) n'est enregistrée qu'une fois.
+- Un fichier illisible, ou qui n'est pas une course, est signalé dans le bilan sans bloquer les autres.
+
+```
+Processed: 3
+Already present: 25
+Duplicates: 0
+Failed: 0
+```
+
+**La base est reconstructible** : tu peux supprimer `data/coach.db` à tout moment, puis relancer `coach process` pour la recréer à l'identique à partir des fichiers bruts.
+
+**Codes de sortie** : `0` si tout s'est bien passé, `1` si au moins un fichier est en erreur.
+
 ### `coach inspect` : voir ce qui est extrait d'un fichier FIT
 
 ```bash
@@ -119,13 +143,42 @@ Un fichier illisible, ou qui n'est pas une sortie de course, affiche `Cannot par
 
 ```
 data/
-└── raw/
-    └── garmin/
-        ├── fit/<activityId>.fit     # le fichier original de la montre, jamais modifié
-        └── json/<activityId>.json   # le résumé de l'activité fourni par Garmin
+├── raw/                             # source de vérité : ce que coach sync a téléchargé
+│   └── garmin/
+│       ├── fit/<activityId>.fit     # le fichier original de la montre, jamais modifié
+│       └── json/<activityId>.json   # le résumé de l'activité fourni par Garmin
+└── coach.db                         # base SQLite créée par coach process (reconstructible)
 ```
 
-Le dossier `data/` est ignoré par Git : tes données ne sont jamais publiées.
+Le dossier `data/` est ignoré par Git : tes données ne sont jamais publiées. Les fichiers `coach.db-wal` et `coach.db-shm` qui peuvent apparaître à côté de la base sont normaux (journal de SQLite).
+
+### Explorer la base
+
+La base contient deux tables : `activities` (une ligne par sortie) et `laps` (une ligne par tour, reliée à sa sortie par `activity_id`). La lire ne présente aucun risque ; et même en cas de modification, `coach process` la reconstruit.
+
+**En ligne de commande**, avec `sqlite3`, déjà installé sur macOS :
+
+```bash
+sqlite3 ../data/coach.db      # depuis backend/
+```
+
+```sql
+.tables                       -- liste des tables
+.schema activities            -- structure d'une table
+.headers on
+.mode column                  -- affichage en colonnes alignées
+SELECT id, external_id, name, local_date, distance_m, avg_hr FROM activities;
+SELECT lap_index, distance_m, timer_time_s, avg_hr, "trigger" FROM laps WHERE activity_id = 1;
+SELECT iso_year, iso_week, count(*) AS runs, sum(distance_m) / 1000 AS km
+  FROM activities GROUP BY iso_year, iso_week;    -- volume par semaine
+.quit
+```
+
+Les valeurs sont en unités internes : mètres, secondes, m/s, bpm. Les dates `*_utc` sont en UTC, `start_time_local` est l'heure locale du lieu de la sortie.
+
+**Avec une interface graphique**, au choix :
+- **VS Code** : installer l'extension **SQLite Viewer** (panneau Extensions, `Cmd+Shift+X`, rechercher « SQLite Viewer »), puis cliquer sur `data/coach.db` dans l'explorateur de fichiers. Les tables s'affichent comme un tableur, avec tri et filtres.
+- **DB Browser for SQLite**, application gratuite : `brew install --cask db-browser-for-sqlite`, puis ouvrir `data/coach.db`.
 
 **Pour tout effacer** :
 1. supprimer le dossier `data/` ;
@@ -141,3 +194,12 @@ uv run pytest tests/unit/test_sync.py::test_second_sync_downloads_nothing  # un 
 uv run ruff check .           # lint
 uv run ruff format .          # formatage
 ```
+
+**Modifier le schéma de la base** (migrations Alembic) :
+
+1. modifier les tables dans `src/coach/db/tables.py` ;
+2. générer la migration : `uv run alembic revision --autogenerate -m "description"` ;
+3. **relire et corriger** le fichier créé dans `migrations/versions/` (Alembic produit un brouillon ; une migration n'importe jamais le code de l'application) ;
+4. vérifier : `uv run alembic check` doit répondre « No new upgrade operations detected », et `uv run pytest` doit passer.
+
+Les utilisateurs n'ont rien à faire : `coach process` applique les migrations manquantes à chaque lancement.

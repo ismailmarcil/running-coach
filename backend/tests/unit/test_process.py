@@ -1,0 +1,214 @@
+"""Unit tests for the process step (raw zone -> parser -> database).
+
+The raw zone is built in `tmp_path` from the real fixtures; the database is in memory.
+These tests cover the acceptance criteria of the spec (F3).
+"""
+
+import json
+import shutil
+from datetime import UTC
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
+
+from coach.db import repositories
+from coach.db.engine import make_engine
+from coach.db.tables import ActivityRow, Base, LapRow
+from coach.ingestion import process as process_module
+from coach.ingestion.process import process
+from coach.parsing.errors import NotRunningError
+from coach.storage.raw_store import RawStore
+
+FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
+FIXTURE_LAPS = {"21405677361": 9, "23012624490": 5, "24725700236": 17}
+
+
+def new_engine() -> Engine:
+    engine = make_engine(Path(":memory:"))
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def add_raw_fit(raw_root: Path, source: str, external_id: str, data: bytes) -> None:
+    """Drop a FIT into the raw zone, as `coach sync` (or a future upload) would."""
+    fit_dir = raw_root / source / "fit"
+    fit_dir.mkdir(parents=True, exist_ok=True)
+    (fit_dir / f"{external_id}.fit").write_bytes(data)
+
+
+@pytest.fixture
+def raw_root(tmp_path: Path) -> Path:
+    """Raw zone with the 3 real fixtures under the `garmin` source."""
+    root = tmp_path / "raw"
+    for activity_id in FIXTURE_LAPS:
+        add_raw_fit(root, "garmin", activity_id, (FIXTURES_DIR / f"{activity_id}.fit").read_bytes())
+    return root
+
+
+def stored_content(engine: Engine) -> list[tuple]:
+    """Activities and their laps as plain values (ids excluded: they may change)."""
+    with Session(engine) as session:
+        rows = session.scalars(select(ActivityRow).order_by(ActivityRow.external_id))
+        return [
+            (row.source, row.external_id, row.distance_m, row.iso_week, len(row.laps))
+            for row in rows
+        ]
+
+
+def count(engine: Engine, table: type) -> int:
+    with Session(engine) as session:
+        return session.scalar(select(func.count()).select_from(table))
+
+
+def test_process_stores_every_fixture_with_its_laps(raw_root: Path) -> None:
+    engine = new_engine()
+
+    report = process(RawStore(raw_root), engine)
+
+    assert report.processed == 3
+    assert report.already_present == 0
+    assert report.duplicates == ()
+    assert report.failed == ()
+    assert count(engine, ActivityRow) == 3
+    assert count(engine, LapRow) == sum(FIXTURE_LAPS.values())
+
+
+def test_second_process_inserts_nothing(raw_root: Path) -> None:
+    """Spec: two `coach process` in a row, the second one inserts nothing."""
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+
+    report = process(RawStore(raw_root), engine)
+
+    assert report.processed == 0
+    assert report.already_present == 3
+    assert count(engine, ActivityRow) == 3
+
+
+def test_rebuilding_the_database_gives_the_same_content(raw_root: Path) -> None:
+    """Spec: delete the database and process again -> same activities and same laps."""
+    first_engine = new_engine()
+    process(RawStore(raw_root), first_engine)
+
+    rebuilt_engine = new_engine()  # a brand new, empty database
+    process(RawStore(raw_root), rebuilt_engine)
+
+    assert stored_content(rebuilt_engine) == stored_content(first_engine)
+
+
+def test_same_run_under_two_identities_is_stored_once(raw_root: Path) -> None:
+    """Spec: the same run arrived from two sources is inserted only once."""
+    same_bytes = (FIXTURES_DIR / "23012624490.fit").read_bytes()
+    add_raw_fit(raw_root, "demo", "copy", same_bytes)
+    engine = new_engine()
+
+    report = process(RawStore(raw_root), engine)
+
+    assert report.processed == 3
+    assert len(report.duplicates) == 1
+    assert count(engine, ActivityRow) == 3
+
+
+def test_unreadable_file_is_reported_and_others_are_processed(raw_root: Path) -> None:
+    """Spec: an unreadable file is reported without blocking the others."""
+    add_raw_fit(raw_root, "garmin", "broken", b"not a FIT file")
+
+    report = process(RawStore(raw_root), new_engine())
+
+    assert report.processed == 3
+    assert [label for label, _reason in report.failed] == ["garmin/broken"]
+
+
+def test_not_a_run_is_reported_and_others_are_processed(
+    raw_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No cycling fixture: the parser is wrapped to reject one of the real files."""
+    real_parse_fit = process_module.parse_fit
+
+    def parse_fit_rejecting_one(data: bytes):
+        if data == (raw_root / "garmin" / "fit" / "24725700236.fit").read_bytes():
+            raise NotRunningError("Not a run: sport=cycling")
+        return real_parse_fit(data)
+
+    monkeypatch.setattr(process_module, "parse_fit", parse_fit_rejecting_one)
+
+    report = process(RawStore(raw_root), new_engine())
+
+    assert report.processed == 2
+    assert report.failed == (("garmin/24725700236", "Not a run: sport=cycling"),)
+
+
+def test_error_during_insert_leaves_neither_the_activity_nor_its_laps(
+    raw_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Spec: one transaction per activity. The rows are really sent to SQLite (flush),
+    then an error occurs before the commit: everything must be rolled back."""
+    real_insert = repositories.insert_activity
+
+    def insert_then_crash(session: Session, *args, **kwargs):
+        real_insert(session, *args, **kwargs)
+        session.flush()  # the activity and its laps are now written in the transaction
+        raise RuntimeError("crash before commit")
+
+    monkeypatch.setattr(repositories, "insert_activity", insert_then_crash)
+    engine = new_engine()
+
+    with pytest.raises(RuntimeError, match="crash before commit"):
+        process(RawStore(raw_root), engine)
+
+    assert count(engine, ActivityRow) == 0
+    assert count(engine, LapRow) == 0
+
+
+def test_name_comes_from_the_garmin_json_when_present(raw_root: Path) -> None:
+    json_dir = raw_root / "garmin" / "json"
+    json_dir.mkdir()
+    (json_dir / "21405677361.json").write_text(json.dumps({"activityName": "Rabat Course à pied"}))
+    engine = new_engine()
+
+    process(RawStore(raw_root), engine)
+
+    with Session(engine) as session:
+        names = dict(session.execute(select(ActivityRow.external_id, ActivityRow.name)).all())
+    assert names == {"21405677361": "Rabat Course à pied", "23012624490": None, "24725700236": None}
+
+
+def test_dates_read_back_from_the_database_are_aware_utc(raw_root: Path) -> None:
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+
+    with Session(engine) as session:
+        for row in session.scalars(select(ActivityRow)):
+            assert row.start_time_utc.tzinfo is UTC
+            assert row.time_created.tzinfo is UTC
+            assert all(lap.start_time_utc.tzinfo is UTC for lap in row.laps)
+
+
+def test_december_31_fixture_is_stored_in_iso_week_1_of_next_year(raw_root: Path) -> None:
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+
+    with Session(engine) as session:
+        row = session.scalars(
+            select(ActivityRow).where(ActivityRow.external_id == "21405677361")
+        ).one()
+    assert (row.iso_year, row.iso_week, row.year, row.month) == (2026, 1, 2025, 12)
+
+
+def test_empty_raw_zone_processes_nothing(tmp_path: Path) -> None:
+    report = process(RawStore(tmp_path / "raw"), new_engine())
+
+    assert (report.processed, report.already_present) == (0, 0)
+
+
+def test_raw_files_are_never_modified(raw_root: Path, tmp_path: Path) -> None:
+    """The raw zone is the source of truth: processing only reads it."""
+    snapshot = tmp_path / "snapshot"
+    shutil.copytree(raw_root, snapshot)
+
+    process(RawStore(raw_root), new_engine())
+
+    for original in snapshot.rglob("*.fit"):
+        assert (raw_root / original.relative_to(snapshot)).read_bytes() == original.read_bytes()

@@ -22,7 +22,7 @@ FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 # Garmin's servers independently of our parser): distance (m), duration (s), average HR,
 # lap count, local start time.
 GARMIN_CONNECT_VALUES = {
-    "21405677361": (8027.89, 2650.31, 192, 9, datetime(2025, 12, 31, 18, 59, 40)),  # Paris, winter
+    "21405677361": (8027.89, 2650.31, 192, 9, datetime(2025, 12, 31, 18, 59, 40)),  # Rabat, UTC+1
     "23012624490": (4999.09, 1933.26, 174, 5, datetime(2026, 5, 25, 22, 10, 27)),  # Morocco, UTC+1
     "24725700236": (16004.48, 6536.12, 157, 17, datetime(2026, 10, 14, 18, 59, 31)),  # Paris
 }

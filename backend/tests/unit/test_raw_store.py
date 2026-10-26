@@ -87,3 +87,43 @@ def test_failed_fit_write_leaves_no_fit_and_no_temp_file(
 
     assert not store.exists(ref)  # the activity will be downloaded again next sync
     assert list(tmp_path.rglob("*.tmp")) == []
+
+
+# ---- read side (coach process) ----
+
+
+def test_list_fit_files_returns_every_source_sorted_and_ignores_temp_files(
+    tmp_path: Path,
+) -> None:
+    store = RawStore(tmp_path)
+    store.save(make_ref(), FAKE_FIT_BYTES)  # garmin/12345
+    other = ActivityRef(source="demo", external_id="7", start_time=datetime(2026, 1, 1, tzinfo=UTC))
+    store.save(other, FAKE_FIT_BYTES)
+    (tmp_path / "garmin" / "fit" / "999.fit.tmp").write_bytes(b"interrupted write")
+
+    assert store.list_fit_files() == [("demo", "7"), ("garmin", "12345")]
+
+
+def test_list_fit_files_on_missing_root_is_empty(tmp_path: Path) -> None:
+    assert RawStore(tmp_path / "does_not_exist").list_fit_files() == []
+
+
+def test_read_fit_returns_the_saved_bytes(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save(make_ref(), FAKE_FIT_BYTES)
+
+    assert store.read_fit("garmin", "12345") == FAKE_FIT_BYTES
+
+
+def test_read_summary_returns_the_saved_json(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save(make_ref(summary={"activityName": "Séance fractionné"}), FAKE_FIT_BYTES)
+
+    assert store.read_summary("garmin", "12345") == {"activityName": "Séance fractionné"}
+
+
+def test_read_summary_without_json_is_none(tmp_path: Path) -> None:
+    store = RawStore(tmp_path)
+    store.save(make_ref(summary=None), FAKE_FIT_BYTES)
+
+    assert store.read_summary("garmin", "12345") is None

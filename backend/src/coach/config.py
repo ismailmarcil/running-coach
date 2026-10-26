@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Same name as the garminconnect convention, hence no COACH_ prefix.
     garmintokens: Path = Field(default=Path("~/.garminconnect"), validation_alias="GARMINTOKENS")
 
+    @property
+    def db_path(self) -> Path:
+        """SQLite database: a derived view of data_dir/raw, rebuilt by `coach process`."""
+        return self.data_dir / "coach.db"
+
     @field_validator("data_dir", "garmintokens")
     @classmethod
     def _expand_home(cls, path: Path) -> Path:
