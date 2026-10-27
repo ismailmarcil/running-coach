@@ -2,7 +2,7 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`) et leur stockage en base SQLite (`coach process`) sont disponibles. Les analyses, le dashboard et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) et une API locale qui sert tes sorties et leurs tours (`coach serve`) sont disponibles. Les autres analyses, le dashboard et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
 
@@ -114,6 +114,42 @@ Failed: 0
 **La base est reconstructible** : tu peux supprimer `data/coach.db` à tout moment, puis relancer `coach process` pour la recréer à l'identique à partir des fichiers bruts.
 
 **Codes de sortie** : `0` si tout s'est bien passé, `1` si au moins un fichier est en erreur.
+
+### `coach serve` : lancer l'API locale
+
+```bash
+uv run coach serve              # http://127.0.0.1:8000
+uv run coach serve --port 8001  # si le port 8000 est déjà pris
+```
+
+La commande démarre l'API qu'utilisera le dashboard. Elle reste au premier plan : **Ctrl+C** pour l'arrêter. Lance `coach process` avant, sinon la base est vide (l'API répond quand même, avec des listes vides).
+
+L'API n'écoute que sur ta machine (`127.0.0.1`) : aucun autre appareil du réseau ne peut lire tes sorties.
+
+**Pour l'essayer**, ouvre <http://127.0.0.1:8000/docs> dans ton navigateur : c'est une documentation interactive (bouton *Try it out*) générée automatiquement.
+
+| Route | Réponse |
+|---|---|
+| `GET /api/activities?from=2026-01-01&to=2026-12-31` | Les cartes des sorties de la période (bornes incluses, dates locales), de la plus récente à la plus ancienne |
+| `GET /api/activities/{id}` | Une sortie et le détail de chacun de ses tours ; `404` si l'id est inconnu |
+
+Les dates `from` et `to` sont obligatoires, au format `AAAA-MM-JJ` (`422` sinon, ou si `from` est après `to`). Les valeurs sont en unités internes : mètres, secondes, allure en **secondes par kilomètre** (330 = 5:30 /km), bpm. Les heures sont celles du lieu de la sortie.
+
+Exemple de carte :
+
+```json
+{
+  "id": 2,
+  "title": "Course du 25/05/2026",
+  "start_time_local": "2026-05-25T22:10:27",
+  "distance_m": 4999.09,
+  "duration_s": 1933.26,
+  "avg_pace_s_per_km": 386.7,
+  "avg_hr": 174
+}
+```
+
+Le titre est le nom de l'activité sur Garmin Connect, sinon « Course du <date> ». L'`id` peut changer si la base est reconstruite.
 
 ### `coach inspect` : voir ce qui est extrait d'un fichier FIT
 

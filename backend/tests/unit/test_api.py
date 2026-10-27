@@ -1,0 +1,100 @@
+"""Unit tests for the HTTP API (api/main.py), through FastAPI's TestClient (no real server).
+
+The database is a file in tmp_path, not `:memory:`: FastAPI runs the routes in another
+thread, and an in-memory SQLite database would look empty from there.
+The computations themselves are tested in test_activities.py: here, only HTTP matters
+(routes, parameters, status codes, JSON shape).
+"""
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from coach.api.main import create_app
+from coach.db.engine import make_engine, upgrade_schema
+from coach.ingestion.process import process
+from coach.storage.raw_store import RawStore
+
+FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
+FIXTURE_IDS = ("21405677361", "23012624490", "24725700236")
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> TestClient:
+    """API on a database filled with the 3 fixtures, built like `coach serve` does."""
+    fit_dir = tmp_path / "raw" / "garmin" / "fit"
+    fit_dir.mkdir(parents=True)
+    for activity_id in FIXTURE_IDS:
+        (fit_dir / f"{activity_id}.fit").write_bytes(
+            (FIXTURES_DIR / f"{activity_id}.fit").read_bytes()
+        )
+    engine = make_engine(tmp_path / "coach.db")
+    upgrade_schema(engine)
+    process(RawStore(tmp_path / "raw"), engine)
+    return TestClient(create_app(engine))
+
+
+def test_list_returns_the_cards_of_the_period_newest_first(client: TestClient) -> None:
+    response = client.get("/api/activities", params={"from": "2026-01-01", "to": "2026-12-31"})
+
+    assert response.status_code == 200
+    cards = response.json()
+    assert [card["start_time_local"] for card in cards] == [
+        "2026-10-14T18:59:31",
+        "2026-05-25T22:10:27",
+    ]
+    assert set(cards[0]) == {
+        "id",
+        "title",
+        "start_time_local",
+        "distance_m",
+        "duration_s",
+        "avg_pace_s_per_km",
+        "avg_hr",
+    }
+
+
+def test_list_of_a_period_without_run_is_empty(client: TestClient) -> None:
+    response = client.get("/api/activities", params={"from": "2026-06-01", "to": "2026-06-30"})
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},  # both dates are required
+        {"from": "2026-01-01"},
+        {"from": "01/01/2026", "to": "2026-12-31"},  # not YYYY-MM-DD
+        {"from": "2026-12-31", "to": "2026-01-01"},  # from after to
+    ],
+)
+def test_list_with_invalid_dates_gives_422(client: TestClient, params: dict[str, str]) -> None:
+    assert client.get("/api/activities", params=params).status_code == 422
+
+
+def test_detail_returns_the_card_and_its_laps(client: TestClient) -> None:
+    (card,) = client.get(
+        "/api/activities", params={"from": "2026-05-25", "to": "2026-05-25"}
+    ).json()
+
+    response = client.get(f"/api/activities/{card['id']}")
+
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["card"] == card
+    assert len(detail["laps"]) == 5
+    assert detail["laps"][0]["start_time_local"] == "2026-05-25T22:10:27"
+
+
+def test_detail_of_an_unknown_id_gives_404(client: TestClient) -> None:
+    response = client.get("/api/activities/999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Activity not found"}
+
+
+def test_detail_with_a_non_integer_id_gives_422(client: TestClient) -> None:
+    assert client.get("/api/activities/abc").status_code == 422

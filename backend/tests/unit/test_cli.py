@@ -218,3 +218,20 @@ def test_process_with_unreadable_file_lists_it_and_exits_with_1(tmp_path: Path) 
     assert result.exit_code == 1
     assert "Processed: 1" in result.output
     assert "garmin/broken" in result.output
+
+
+# ---- coach serve ----
+
+
+def test_serve_listens_on_localhost_only_and_creates_the_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """uvicorn is replaced by a fake: no real server, we only check what it receives."""
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
+
+    result = runner.invoke(cli.app, ["serve", "--port", "8765"])
+
+    assert result.exit_code == 0
+    assert calls == [{"host": "127.0.0.1", "port": 8765}]
+    assert (tmp_path / "data" / "coach.db").exists()

@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import uvicorn
 
+from coach.api.main import create_app
 from coach.config import Settings
 from coach.db.engine import make_engine, upgrade_schema
 from coach.domain.models import Lap
@@ -82,6 +84,18 @@ def process_command() -> None:
         typer.echo(f"  {label}: {reason}")
     if report.failed:
         raise typer.Exit(code=1)
+
+
+@app.command("serve")
+def serve_command(
+    port: Annotated[int, typer.Option(help="Port to listen on.")] = 8000,
+) -> None:
+    """Start the API for the dashboard, on this machine only (127.0.0.1)."""
+    settings = Settings()
+    engine = make_engine(settings.db_path)
+    upgrade_schema(engine)  # same as process: the API can start before the first process
+    # 127.0.0.1, not 0.0.0.0: health data must not be reachable from the local network.
+    uvicorn.run(create_app(engine), host="127.0.0.1", port=port)
 
 
 @app.command("inspect")
