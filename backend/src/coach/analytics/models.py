@@ -4,7 +4,7 @@ Shared by the API (serialized to JSON) and, later, the coach (tool results).
 SI units: conversions to km or min/km happen only for display, in the front end.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -46,3 +46,26 @@ class ActivityDetail(BaseModel):
 
     card: ActivityCard
     laps: list[LapSummary]
+
+
+class WeekSummary(BaseModel):
+    """Totals of one ISO week (Monday to Sunday, by local date), with its runs."""
+
+    model_config = ConfigDict(frozen=True)
+
+    iso_year: int  # may differ from the calendar year around January 1st
+    iso_week: int
+    week_start: date  # Monday
+    distance_m: float
+    duration_s: float  # timer time: pauses excluded
+    run_count: int
+    is_complete: bool  # False for the current week (and later ones)
+    activities: list[ActivityCard]  # newest first; empty for a week without runs
+
+
+class WeekList(BaseModel):
+    """Response of /api/weeks: an object rather than a bare list, so fields can be added."""
+
+    model_config = ConfigDict(frozen=True)
+
+    weeks: list[WeekSummary]  # newest first, no gap

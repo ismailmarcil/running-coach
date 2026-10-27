@@ -1,4 +1,4 @@
-"""Activity card and per-lap detail (F4): database rows -> read models.
+"""Activity card, per-lap detail (F4) and weekly summary (F5): database rows -> read models.
 
 Shared by the API and, later, the coach. The caller provides the Session.
 """
@@ -7,9 +7,17 @@ from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from coach.analytics.models import ActivityCard, ActivityDetail, LapSummary
+from coach.analytics.models import (
+    ActivityCard,
+    ActivityDetail,
+    LapSummary,
+    WeekList,
+    WeekSummary,
+)
 from coach.db import repositories
 from coach.db.tables import ActivityRow, LapRow
+
+DEFAULT_WEEK_COUNT = 12  # /api/weeks without dates: about 3 months
 
 
 def list_activity_cards(session: Session, date_from: date, date_to: date) -> list[ActivityCard]:
@@ -27,6 +35,57 @@ def get_activity_detail(session: Session, activity_id: int) -> ActivityDetail | 
     utc_offset = row.start_time_local - row.start_time_utc.replace(tzinfo=None)
     laps = [_to_lap_summary(lap, utc_offset) for lap in row.laps]
     return ActivityDetail(card=_to_card(row), laps=laps)
+
+
+def default_week_period(today: date) -> tuple[date, date]:
+    """The last DEFAULT_WEEK_COUNT weeks, current week included: (Monday, today)."""
+    return _monday(today) - timedelta(weeks=DEFAULT_WEEK_COUNT - 1), today
+
+
+def list_week_summaries(session: Session, date_from: date, date_to: date, today: date) -> WeekList:
+    """Every ISO week touched by [date_from, date_to], whole weeks, newest first, no gap.
+
+    `today` is a parameter (not `date.today()`) so the current week can be tested.
+    """
+    first_monday = _monday(date_from)
+    last_monday = _monday(date_to)
+    rows = repositories.list_activities_between(
+        session, first_monday, last_monday + timedelta(days=6)
+    )
+    # Group on the keys stored by `coach process`; rows come newest first, so each
+    # week's list stays newest first.
+    cards_by_week: dict[tuple[int, int], list[ActivityCard]] = {}
+    for row in rows:
+        cards_by_week.setdefault((row.iso_year, row.iso_week), []).append(_to_card(row))
+
+    weeks = []
+    monday = last_monday
+    while monday >= first_monday:
+        iso_year, iso_week, _weekday = monday.isocalendar()
+        cards = cards_by_week.get((iso_year, iso_week), [])  # no run: empty week, totals at 0
+        weeks.append(_week_summary(monday, cards, today))
+        monday -= timedelta(weeks=1)
+    return WeekList(weeks=weeks)
+
+
+def _week_summary(monday: date, cards: list[ActivityCard], today: date) -> WeekSummary:
+    iso_year, iso_week, _weekday = monday.isocalendar()
+    sunday = monday + timedelta(days=6)
+    return WeekSummary(
+        iso_year=iso_year,
+        iso_week=iso_week,
+        week_start=monday,
+        distance_m=sum(card.distance_m for card in cards),
+        duration_s=sum(card.duration_s for card in cards),
+        run_count=len(cards),
+        is_complete=sunday < today,
+        activities=cards,
+    )
+
+
+def _monday(day: date) -> date:
+    """Monday of the week of `day` (weekday(): Monday = 0 ... Sunday = 6)."""
+    return day - timedelta(days=day.weekday())
 
 
 def _title(name: str | None, local_date: date) -> str:

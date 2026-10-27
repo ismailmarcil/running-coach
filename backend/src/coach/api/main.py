@@ -11,8 +11,13 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics.activities import get_activity_detail, list_activity_cards
-from coach.analytics.models import ActivityCard, ActivityDetail
+from coach.analytics.activities import (
+    default_week_period,
+    get_activity_detail,
+    list_activity_cards,
+    list_week_summaries,
+)
+from coach.analytics.models import ActivityCard, ActivityDetail, WeekList
 
 router = APIRouter(prefix="/api")
 
@@ -54,3 +59,21 @@ def get_activity(activity_id: int, session: SessionDep) -> ActivityDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return detail
+
+
+@router.get("/weeks")
+def list_weeks(
+    session: SessionDep,
+    date_from: Annotated[date | None, Query(alias="from")] = None,
+    date_to: Annotated[date | None, Query(alias="to")] = None,
+) -> WeekList:
+    """Weekly totals with their runs, whole ISO weeks, newest first.
+
+    Without dates: the last 12 weeks. Only `to`: the 12 weeks ending with it.
+    """
+    today = date.today()  # the machine's local date: the app runs where the user is
+    date_to = date_to or today
+    date_from = date_from or default_week_period(date_to)[0]
+    if date_from > date_to:
+        raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
+    return list_week_summaries(session, date_from, date_to, today)

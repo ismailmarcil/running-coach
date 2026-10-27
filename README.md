@@ -2,7 +2,7 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) et une API locale qui sert tes sorties et leurs tours (`coach serve`) sont disponibles. Les autres analyses, le dashboard et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) et une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`) sont disponibles. Les autres analyses, le dashboard et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
 
@@ -132,8 +132,16 @@ L'API n'écoute que sur ta machine (`127.0.0.1`) : aucun autre appareil du rése
 |---|---|
 | `GET /api/activities?from=2026-01-01&to=2026-12-31` | Les cartes des sorties de la période (bornes incluses, dates locales), de la plus récente à la plus ancienne |
 | `GET /api/activities/{id}` | Une sortie et le détail de chacun de ses tours ; `404` si l'id est inconnu |
+| `GET /api/weeks?from=…&to=…` | Le bilan par semaine (lundi → dimanche) : distance, durée, nombre de sorties et leurs cartes, de la semaine la plus récente à la plus ancienne |
 
-Les dates `from` et `to` sont obligatoires, au format `AAAA-MM-JJ` (`422` sinon, ou si `from` est après `to`). Les valeurs sont en unités internes : mètres, secondes, allure en **secondes par kilomètre** (330 = 5:30 /km), bpm. Les heures sont celles du lieu de la sortie.
+Les dates sont au format `AAAA-MM-JJ` (`422` sinon, ou si `from` est après `to`). Elles sont obligatoires pour `/api/activities`.
+
+Pour `/api/weeks`, elles sont facultatives :
+- sans dates : les **12 dernières semaines**, semaine en cours comprise ;
+- avec seulement `to` : les 12 semaines qui finissent à cette date ;
+- une période qui commence ou finit en milieu de semaine compte la semaine entière ;
+- les semaines sans sortie apparaissent, avec des valeurs à 0 ;
+- la semaine en cours est marquée `"is_complete": false`. Les valeurs sont en unités internes : mètres, secondes, allure en **secondes par kilomètre** (330 = 5:30 /km), bpm. Les heures sont celles du lieu de la sortie.
 
 Exemple de carte :
 

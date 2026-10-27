@@ -98,3 +98,53 @@ def test_detail_of_an_unknown_id_gives_404(client: TestClient) -> None:
 
 def test_detail_with_a_non_integer_id_gives_422(client: TestClient) -> None:
     assert client.get("/api/activities/abc").status_code == 422
+
+
+# ---- /api/weeks ----
+
+
+def test_weeks_without_dates_returns_the_last_12_weeks(client: TestClient) -> None:
+    response = client.get("/api/weeks")
+
+    assert response.status_code == 200
+    weeks = response.json()["weeks"]
+    assert len(weeks) == 12
+    assert weeks[0]["is_complete"] is False  # the current week comes first
+
+
+def test_weeks_with_only_to_returns_the_12_weeks_ending_with_it(client: TestClient) -> None:
+    weeks = client.get("/api/weeks", params={"to": "2026-05-31"}).json()["weeks"]
+
+    assert len(weeks) == 12
+    assert weeks[0]["week_start"] == "2026-05-25"
+    assert weeks[0]["run_count"] == 1
+
+
+def test_weeks_response_has_the_spec_shape(client: TestClient) -> None:
+    response = client.get("/api/weeks", params={"from": "2026-10-14", "to": "2026-10-14"})
+
+    assert response.status_code == 200
+    (week,) = response.json()["weeks"]
+    assert set(week) == {
+        "iso_year",
+        "iso_week",
+        "week_start",
+        "distance_m",
+        "duration_s",
+        "run_count",
+        "is_complete",
+        "activities",
+    }
+    assert (week["iso_week"], week["week_start"], week["run_count"]) == (42, "2026-10-12", 1)
+    assert week["activities"][0]["start_time_local"] == "2026-10-14T18:59:31"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"from": "2026-12-31", "to": "2026-01-01"},  # from after to
+        {"from": "31/12/2026"},  # not YYYY-MM-DD
+    ],
+)
+def test_weeks_with_invalid_dates_gives_422(client: TestClient, params: dict[str, str]) -> None:
+    assert client.get("/api/weeks", params=params).status_code == 422
