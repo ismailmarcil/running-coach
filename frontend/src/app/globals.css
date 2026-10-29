@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+/* Design tokens (docs/design.md §2). Components only use these, never a raw color. */
+:root {
+  --accent: #0e9aa7;
+  --accent-soft: #ddf1f2;
+  --page: #f6f8f8;
+  --card: #eef6f6;
+  --line: #d5e3e4;
+  --text: #13282b;
+  --text-secondary: #56696c;
+  --text-muted: #8a9a9c;
+  --shadow: 0 1px 2px rgba(16, 40, 44, 0.06), 0 4px 12px rgba(16, 40, 44, 0.06);
+}
+
+/* Dark theme follows the system setting: only the tokens change, not the components. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #3cc6cf;
+    --accent-soft: #123a3e;
+    --page: #0e1617;
+    --card: #162325;
+    --line: #24393b;
+    --text: #e6f0f0;
+    --text-secondary: #9bb0b2;
+    --text-muted: #6d8385;
+    --shadow: none;
+  }
+}
+
+/* Expose the tokens as Tailwind classes: bg-card, text-secondary, border-line, shadow-card...
+   `inline` keeps var(...) in the generated classes, so they follow the dark theme. */
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-text: var(--text);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --shadow-card: var(--shadow);
+  --font-sans: var(--font-inter); /* set by next/font in app/layout.tsx */
+}
+
+body {
+  background: var(--page);
+  color: var(--text);
+  font-variant-numeric: tabular-nums; /* fixed-width digits everywhere (design.md §3) */
+}
