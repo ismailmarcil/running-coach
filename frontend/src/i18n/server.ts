@@ -12,3 +12,8 @@ export function getT(): (key: MessageKey) => string {
   const messages = MESSAGES[DEFAULT_LOCALE];
   return (key) => translate(messages, key);
 }
+
+/** Language of the current page, for the Intl formats of domain/format.ts. */
+export function getLocale(): string {
+  return DEFAULT_LOCALE;
+}

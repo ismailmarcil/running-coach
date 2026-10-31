@@ -9,7 +9,8 @@ describe("translate", () => {
   });
 
   it("uses the messages it receives, whatever the language", () => {
-    const french: Messages = { "app.name": "Coach de course" };
+    // Every key is required (Messages): start from English, change the one under test.
+    const french: Messages = { ...en, "app.name": "Coach de course" };
 
     expect(translate(french, "app.name")).toBe("Coach de course");
   });
