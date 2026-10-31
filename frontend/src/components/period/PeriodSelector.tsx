@@ -5,12 +5,7 @@ import { useState } from "react";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { FIXED_PRESETS, type Period, type Preset } from "@/domain/period";
 import { usePeriodNavigation } from "@/hooks/usePeriodNavigation";
-
-// TODO(i18n): English text written here until useT exists (F11 sub-step 6).
-const OPTIONS: SegmentOption<Preset>[] = [
-  ...FIXED_PRESETS.map((preset) => ({ value: preset, label: preset })),
-  { value: "custom", label: "Custom" },
-];
+import { useT } from "@/hooks/useT";
 
 type PeriodSelectorProps = {
   /** Period read from the URL by the page: gives the active button and the initial dates. */
@@ -19,6 +14,7 @@ type PeriodSelectorProps = {
 
 /** Presets 4W / 12W / 6M / 1Y, or Custom with two dates. Every choice goes into the URL. */
 export function PeriodSelector({ current }: PeriodSelectorProps) {
+  const t = useT();
   const goTo = usePeriodNavigation();
   // State kept in the browser between two renders: are the date fields shown, and their values.
   const [showDates, setShowDates] = useState(current.preset === "custom");
@@ -43,20 +39,24 @@ export function PeriodSelector({ current }: PeriodSelectorProps) {
     }
   }
 
+  const options: SegmentOption<Preset>[] = [
+    ...FIXED_PRESETS.map((preset) => ({ value: preset, label: t(`period.preset.${preset}`) })),
+    { value: "custom", label: t("period.custom") },
+  ];
   const dateField = "h-[30px] rounded-lg border-[0.5px] border-line bg-transparent px-2 scheme-light-dark";
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px]">
       <SegmentedControl
-        options={OPTIONS}
+        options={options}
         value={showDates ? "custom" : current.preset}
         onChange={selectPreset}
-        label="Period"
+        label={t("period.label")}
       />
       {showDates && (
         <>
           <label className="flex items-center gap-1 text-secondary">
-            From
+            {t("period.from")}
             <input
               type="date"
               value={from}
@@ -66,7 +66,7 @@ export function PeriodSelector({ current }: PeriodSelectorProps) {
             />
           </label>
           <label className="flex items-center gap-1 text-secondary">
-            To
+            {t("period.to")}
             <input
               type="date"
               value={to}

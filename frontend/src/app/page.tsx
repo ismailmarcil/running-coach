@@ -1,6 +1,7 @@
 import { ActivityGrid } from "@/components/activity/ActivityGrid";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PeriodSelector } from "@/components/period/PeriodSelector";
+import { WeeklyChart } from "@/components/weekly/WeeklyChart";
 import { DEFAULT_PERIOD_PRESET } from "@/config";
 import { resolvePeriod } from "@/domain/period";
 import { listActivities } from "@/services/activities.service";
@@ -22,8 +23,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
         <PeriodSelector key={`${period.preset}:${period.from}:${period.to}`} current={period} />
       }
     >
-      {/* TEMPORARY: raw weekly data, replaced by WeeklyChart (sub-step 6). */}
-      <pre className="max-h-64 overflow-auto text-xs">{JSON.stringify(weeks, null, 2)}</pre>
+      <WeeklyChart weeks={weeks.weeks} />
       <ActivityGrid activities={activities} />
     </PageLayout>
   );

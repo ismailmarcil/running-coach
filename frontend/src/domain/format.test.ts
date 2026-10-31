@@ -3,11 +3,15 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  formatAxisValue,
+  formatCount,
   formatDate,
   formatDistance,
   formatDuration,
   formatHeartRate,
+  formatMonth,
   formatPace,
+  formatWeekStart,
 } from "@/domain/format";
 
 describe("formatDistance", () => {
@@ -67,5 +71,26 @@ describe("formatDate", () => {
   it("keeps the calendar date of the run, even late in the evening", () => {
     // Would become Jan 1 if the server's timezone were applied to a late local time.
     expect(formatDate("2025-12-31T23:59:00", "en")).toBe("Wed, Dec 31");
+  });
+});
+
+describe("chart labels", () => {
+  it("formats the Monday of a week and a month", () => {
+    expect(formatWeekStart("2026-10-26", "en")).toBe("Oct 26");
+    expect(formatMonth("2026-08-10", "en")).toBe("Aug");
+  });
+
+  it("formats y axis graduations with their unit", () => {
+    expect(formatAxisValue(10, "kilometer", "en")).toBe("10 km");
+    expect(formatAxisValue(2.5, "kilometer", "en")).toBe("2.5 km");
+    expect(formatAxisValue(2, "hour", "en")).toBe("2 hr");
+    expect(formatAxisValue(4, null, "en")).toBe("4");
+  });
+});
+
+describe("formatCount", () => {
+  it("formats a count with the locale's digits", () => {
+    expect(formatCount(4, "en")).toBe("4");
+    expect(formatCount(1200, "en")).toBe("1,200");
   });
 });

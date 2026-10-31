@@ -31,19 +31,55 @@ export function formatHeartRate(bpm: number | null, locale: string): string {
   return bpm === null ? MISSING : `${new Intl.NumberFormat(locale).format(bpm)} bpm`;
 }
 
+/** A count (runs...) with the locale's digits: 4 -> "4". */
+export function formatCount(count: number, locale: string): string {
+  return new Intl.NumberFormat(locale).format(count);
+}
+
 /** Local date-time "2026-10-26T18:59:31" -> "Mon, Oct 26". */
 export function formatDate(isoLocal: string, locale: string): string {
-  // The API time is the wall-clock time where the run took place: keep its calendar date
-  // as is, read in UTC so the server's timezone cannot shift it to another day.
-  const [year, month, day] = isoLocal.slice(0, 10).split("-").map(Number);
+  return formatCalendarDate(isoLocal, locale, { weekday: "short", month: "short", day: "numeric" });
+}
+
+/** Monday of a week "2026-10-26" -> "Oct 26" (chart tooltip: "Week of Oct 26"). */
+export function formatWeekStart(isoDate: string, locale: string): string {
+  return formatCalendarDate(isoDate, locale, { month: "short", day: "numeric" });
+}
+
+/** "2026-08-10" -> "Aug" (month names under the chart's x axis). */
+export function formatMonth(isoDate: string, locale: string): string {
+  return formatCalendarDate(isoDate, locale, { month: "short" });
+}
+
+/**
+ * Graduation of a chart's y axis: 10 -> "10 km", 2 -> "2 hr", 4 -> "4" (no unit: runs).
+ * At most one decimal: steps can be 0.5.
+ */
+export function formatAxisValue(
+  value: number,
+  unit: "kilometer" | "hour" | null,
+  locale: string,
+): string {
+  const options: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
+  return new Intl.NumberFormat(
+    locale,
+    unit === null ? options : { ...options, style: "unit", unit },
+  ).format(value);
+}
+
+/**
+ * Calendar date of an ISO string ("YYYY-MM-DD", followed or not by a time), formatted.
+ * API dates are local calendar dates: they are built and read in UTC, so the server's
+ * timezone cannot shift them to another day.
+ */
+function formatCalendarDate(
+  iso: string,
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));
-  const format = new Intl.DateTimeFormat(locale, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  return format.format(date);
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" }).format(date);
 }
 
 /** Seconds -> "m:ss", or "h:mm:ss" from one hour (hours keep counting past 24). */

@@ -14,4 +14,16 @@ describe("translate", () => {
 
     expect(translate(french, "app.name")).toBe("Coach de course");
   });
+
+  it("fills in the {placeholders} of a text", () => {
+    const messages: Messages = { ...en, "app.name": "Week of {date}" };
+
+    expect(translate(messages, "app.name", { date: "Oct 26" })).toBe("Week of Oct 26");
+  });
+
+  it("leaves a placeholder visible when its value is missing", () => {
+    const messages: Messages = { ...en, "app.name": "Week of {date}" };
+
+    expect(translate(messages, "app.name", {})).toBe("Week of {date}");
+  });
 });
