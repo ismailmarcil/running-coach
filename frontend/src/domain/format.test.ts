@@ -1,0 +1,71 @@
+// Expected strings come from the validated mockup (docs/mockups/overview.html).
+
+import { describe, expect, it } from "vitest";
+
+import {
+  formatDate,
+  formatDistance,
+  formatDuration,
+  formatHeartRate,
+  formatPace,
+} from "@/domain/format";
+
+describe("formatDistance", () => {
+  it("shows kilometers with 2 decimals", () => {
+    expect(formatDistance(10020.5, "en")).toBe("10.02 km");
+    expect(formatDistance(5000, "en")).toBe("5.00 km");
+  });
+
+  it("follows the locale's decimal separator", () => {
+    // Only the number is checked: French puts a non-breaking space before the unit.
+    expect(formatDistance(4999.09, "fr")).toContain("5,00");
+  });
+});
+
+describe("formatDuration", () => {
+  it("shows m:ss under one hour", () => {
+    expect(formatDuration(3134, "en")).toBe("52:14");
+    expect(formatDuration(65, "en")).toBe("1:05");
+  });
+
+  it("shows h:mm:ss from one hour, hours going past 24", () => {
+    expect(formatDuration(5492, "en")).toBe("1:31:32");
+    expect(formatDuration(103210, "en")).toBe("28:40:10");
+  });
+
+  it("rounds to the nearest second", () => {
+    expect(formatDuration(1933.26, "en")).toBe("32:13");
+  });
+});
+
+describe("formatPace", () => {
+  it("shows m:ss per km", () => {
+    expect(formatPace(342, "en")).toBe("5:42 /km");
+  });
+
+  it("rounds before splitting: never 60 seconds", () => {
+    expect(formatPace(359.6, "en")).toBe("6:00 /km");
+  });
+
+  it("shows a dash when there is no pace", () => {
+    expect(formatPace(null, "en")).toBe("–");
+  });
+});
+
+describe("formatHeartRate", () => {
+  it("shows bpm, or a dash without sensor (never 0)", () => {
+    expect(formatHeartRate(152, "en")).toBe("152 bpm");
+    expect(formatHeartRate(null, "en")).toBe("–");
+  });
+});
+
+describe("formatDate", () => {
+  it("shows weekday, month and day", () => {
+    expect(formatDate("2026-10-26T18:59:31", "en")).toBe("Mon, Oct 26");
+  });
+
+  it("keeps the calendar date of the run, even late in the evening", () => {
+    // Would become Jan 1 if the server's timezone were applied to a late local time.
+    expect(formatDate("2025-12-31T23:59:00", "en")).toBe("Wed, Dec 31");
+  });
+});
