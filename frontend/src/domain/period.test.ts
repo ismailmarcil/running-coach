@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePeriod } from "@/domain/period";
+import { resolvePeriod, toSearchParams } from "@/domain/period";
 
 // Wednesday 28/10/2026, 10:00 in the server's timezone. Current week: Monday 26/10.
 const TODAY = new Date(2026, 9, 28, 10, 0);
@@ -75,6 +75,24 @@ describe("resolvePeriod: missing or invalid URL falls back to the default preset
       preset: "12W",
       from: "2026-08-10",
       to: "2026-10-28",
+    });
+  });
+});
+
+describe("toSearchParams", () => {
+  it("writes a fixed preset", () => {
+    expect(toSearchParams({ preset: "6M" })).toBe("period=6M");
+  });
+
+  it("writes custom dates that resolvePeriod reads back", () => {
+    const search = toSearchParams({ preset: "custom", from: "2026-01-01", to: "2026-03-31" });
+    const params = Object.fromEntries(new URLSearchParams(search));
+
+    expect(search).toBe("period=custom&from=2026-01-01&to=2026-03-31");
+    expect(resolvePeriod(params, TODAY, "12W")).toEqual({
+      preset: "custom",
+      from: "2026-01-01",
+      to: "2026-03-31",
     });
   });
 });

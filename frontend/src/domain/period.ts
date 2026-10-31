@@ -44,6 +44,19 @@ export function resolvePeriod(
   return fixedPeriod(defaultPreset, today);
 }
 
+/** What the user picks in the selector: a fixed preset, or two dates. */
+export type PeriodChoice = { preset: FixedPreset } | { preset: "custom"; from: string; to: string };
+
+/** URL search params of a choice ("period=4W"...): the inverse of resolvePeriod. */
+export function toSearchParams(choice: PeriodChoice): string {
+  const params = new URLSearchParams({ period: choice.preset });
+  if (choice.preset === "custom") {
+    params.set("from", choice.from);
+    params.set("to", choice.to);
+  }
+  return params.toString();
+}
+
 /** `from` = Monday of the first week, `to` = today. */
 function fixedPeriod(preset: FixedPreset, today: Date): Period {
   // Calendar arithmetic on a UTC midnight date: no DST hour can shift the day.
