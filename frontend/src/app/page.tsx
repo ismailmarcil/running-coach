@@ -23,7 +23,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
         <PeriodSelector key={`${period.preset}:${period.from}:${period.to}`} current={period} />
       }
     >
-      <WeeklyChart weeks={weeks.weeks} />
+      <WeeklyChart weeks={weeks.weeks} showFullWeeksNote={period.preset === "custom"} />
       <ActivityGrid activities={activities} />
     </PageLayout>
   );

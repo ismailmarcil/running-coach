@@ -15,9 +15,12 @@
   "chart.runs": "Runs",
   "chart.weekOf": "Week of {date}",
   "chart.currentWeek": "(current week)",
+  "chart.fullWeeks": "Weekly totals include full weeks.",
   "activity.distance": "Distance",
   "activity.time": "Time",
   "activity.pace": "Pace",
   "activity.avgHr": "Avg HR",
-  "activities.empty": "No runs in this period."
+  "activities.empty": "No runs in this period.",
+  "state.loading": "Loading…",
+  "error.api": "Can't load your data. Check that the API is running: uv run coach serve (in backend/), then reload the page."
 }

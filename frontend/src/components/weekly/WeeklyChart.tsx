@@ -34,9 +34,11 @@ const AXIS_UNIT: Record<WeeklyMetric, "kilometer" | "hour" | null> = {
 type WeeklyChartProps = {
   /** Weeks of the period, as the API sends them (newest first). */
   weeks: Week[];
+  /** Custom period: say under the chart that weekly totals cover whole weeks. */
+  showFullWeeksNote?: boolean;
 };
 
-export function WeeklyChart({ weeks }: WeeklyChartProps) {
+export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartProps) {
   const t = useT();
   const locale = useLocale();
   const [metric, setMetric] = useState<WeeklyMetric>("distance");
@@ -89,6 +91,7 @@ export function WeeklyChart({ weeks }: WeeklyChartProps) {
           />
         )}
       </div>
+      {showFullWeeksNote && <p className="mt-1 text-xs text-secondary">{t("chart.fullWeeks")}</p>}
     </Card>
   );
 }

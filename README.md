@@ -2,7 +2,7 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) et une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`) sont disponibles. Les autres analyses, le dashboard et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`), et un dashboard web (page Overview) sont disponibles. Les autres analyses et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
 
@@ -159,6 +159,33 @@ Exemple de carte :
 
 Le titre est le nom de l'activité sur Garmin Connect, sinon « Course du <date> ». L'`id` peut changer si la base est reconstruite.
 
+### Dashboard : voir tes sorties dans le navigateur
+
+Prérequis : **Node.js 20.9 ou plus récent** (avec npm). Vérifie avec `node -v`.
+
+Dans un premier terminal, lance l'API (depuis `backend/`) :
+
+```bash
+uv run coach serve
+```
+
+Dans un second terminal, lance le dashboard (depuis `frontend/`) :
+
+```bash
+cd ../frontend
+npm install      # la première fois seulement
+npm run dev
+```
+
+Puis ouvre <http://localhost:3000>. La page **Overview** montre :
+- un sélecteur de période : `4W`, `12W` (par défaut), `6M`, `1Y` (des semaines complètes jusqu'à la semaine en cours) ou `Custom` (deux dates). La période est gardée dans l'adresse de la page : tu peux la mettre en favori ;
+- le graphique de tes totaux par semaine (distance, temps ou nombre de sorties ; survole un point pour le détail) ;
+- tes sorties de la période, deux par ligne.
+
+Le thème clair ou sombre suit le réglage de ton système. Si l'API n'est pas lancée, la page te le dit. Le navigateur ne parle qu'au dashboard, qui interroge l'API sur ta machine : rien ne sort de chez toi.
+
+Si l'API tourne sur un autre port (`coach serve --port 8001`), crée `frontend/.env.local` avec `API_URL=http://127.0.0.1:8001`.
+
 ### `coach inspect` : voir ce qui est extrait d'un fichier FIT
 
 ```bash
@@ -230,6 +257,17 @@ Les valeurs sont en unités internes : mètres, secondes, m/s, bpm. Les dates `*
 3. révoquer l'accès dans les paramètres de sécurité de ton compte Garmin. Supprimer les tokens en local ne les révoque pas chez Garmin.
 
 ## 6. Pour les développeurs
+
+**Dashboard** (depuis `frontend/`) :
+
+```bash
+npm run lint                  # lint
+npm test                      # tests (Vitest, fonctions pures)
+npm run build                 # build de production
+npm run gen:api               # régénère les types de l'API (src/lib/api/schema.ts), API lancée
+```
+
+**Backend** (depuis `backend/`) :
 
 ```bash
 uv run pytest                 # tous les tests (sans réseau, avec une fausse source Garmin)
