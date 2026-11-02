@@ -22,5 +22,6 @@
   "activity.avgHr": "Avg HR",
   "activities.empty": "No runs in this period.",
   "state.loading": "Loading…",
-  "error.api": "Can't load your data. Check that the API is running: uv run coach serve (in backend/), then reload the page."
+  "error.api": "Can't load your data. Check that the API is running: uv run coach serve (in backend/), then reload the page.",
+  "error.notFound": "This page doesn't exist."
 }

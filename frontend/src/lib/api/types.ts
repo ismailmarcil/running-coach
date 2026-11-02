@@ -8,6 +8,9 @@ type Schemas = components["schemas"];
 /** One run as listed (backend: ActivityCard). Named Activity to leave ActivityCard to the component. */
 export type Activity = Schemas["ActivityCard"];
 
+/** One run with all its laps: { card: Activity, laps: [...] } (GET /api/activities/{id}). */
+export type ActivityDetail = Schemas["ActivityDetail"];
+
 /** One ISO week: totals and its runs (backend: WeekSummary). */
 export type Week = Schemas["WeekSummary"];
 
