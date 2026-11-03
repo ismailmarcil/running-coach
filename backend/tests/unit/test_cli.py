@@ -235,3 +235,14 @@ def test_serve_listens_on_localhost_only_and_creates_the_database(
     assert result.exit_code == 0
     assert calls == [{"host": "127.0.0.1", "port": 8765}]
     assert (tmp_path / "data" / "coach.db").exists()
+
+
+def test_serve_passes_the_host_option_to_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--host 0.0.0.0 is what the Docker container uses (its port is not published)."""
+    calls: list[dict[str, Any]] = []
+    monkeypatch.setattr(cli.uvicorn, "run", lambda app, **kwargs: calls.append(kwargs))
+
+    result = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0"])
+
+    assert result.exit_code == 0
+    assert calls == [{"host": "0.0.0.0", "port": 8000}]
