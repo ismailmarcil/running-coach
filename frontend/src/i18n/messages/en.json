@@ -23,6 +23,8 @@
   "activity.avgHr": "Avg HR",
   "activity.maxHr": "Max HR",
   "laps.title": "Laps",
+  "laps.tooltip.lap": "Lap {index}",
+  "laps.tooltip.span": "{start} → {end}",
   "unit.perKm": "/km",
   "unit.bpm": "bpm",
   "activities.empty": "No runs in this period.",
