@@ -11,6 +11,9 @@ export type Activity = Schemas["ActivityCard"];
 /** One run with all its laps: { card: Activity, laps: [...] } (GET /api/activities/{id}). */
 export type ActivityDetail = Schemas["ActivityDetail"];
 
+/** One lap of a run, with its running totals (backend: LapSummary). */
+export type Lap = Schemas["LapSummary"];
+
 /** One ISO week: totals and its runs (backend: WeekSummary). */
 export type Week = Schemas["WeekSummary"];
 

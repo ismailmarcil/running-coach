@@ -6,11 +6,11 @@
 import { useState } from "react";
 
 import { ChartFrame, PLOT } from "@/components/charts/ChartFrame";
-import { LineSeries, pointAt } from "@/components/charts/LineSeries";
+import { LineSeries, type Point } from "@/components/charts/LineSeries";
 import { Card } from "@/components/ui/Card";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { niceScale } from "@/domain/chart-scale";
+import { niceScale, scaleX, scaleY } from "@/domain/chart-scale";
 import {
   formatAxisValue,
   formatCount,
@@ -46,6 +46,10 @@ export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartPro
 
   const series = toWeeklySeries(weeks, metric);
   const scale = niceScale(Math.max(0, ...series.values), metric === "runs" ? 1 : 0.5);
+  const points = series.values.map((value, index) => ({
+    x: scaleX(index, series.values.length, PLOT.left, PLOT.right),
+    y: scaleY(value, scale.max, PLOT.top, PLOT.bottom),
+  }));
   const currentIndex = series.weeks.findIndex((week) => !week.is_complete); // -1: none
   // The hovered index can be out of range for a moment after the period changes.
   const hoveredWeek = hover.hovered === null ? undefined : series.weeks[hover.hovered];
@@ -77,18 +81,16 @@ export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartPro
           label={t("chart.title")}
         >
           <LineSeries
-            values={series.values}
-            max={scale.max}
+            points={points}
+            lineStyle="accent"
+            markers
             emphasized={currentIndex === -1 ? null : currentIndex}
             onPointEnter={hover.show}
             onPointLeave={hover.hide}
           />
         </ChartFrame>
         {hover.hovered !== null && hoveredWeek !== undefined && (
-          <WeekTooltip
-            position={pointAt(hover.hovered, series.values, scale.max)}
-            week={hoveredWeek}
-          />
+          <WeekTooltip position={points[hover.hovered]} week={hoveredWeek} />
         )}
       </div>
       {showFullWeeksNote && <p className="mt-1 text-xs text-secondary">{t("chart.fullWeeks")}</p>}
@@ -97,8 +99,8 @@ export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartPro
 }
 
 type WeekTooltipProps = {
-  /** Point of the week in the SVG (pointAt). */
-  position: { x: number; y: number };
+  /** Point of the week in the SVG. */
+  position: Point;
   week: Week;
 };
 

@@ -1,54 +1,72 @@
-// Line with one point per value (design.md §5): accent line without fill, hollow points,
-// one emphasized point (filled, larger). Generic: values, not weeks. Drawn inside ChartFrame.
+// Line through points already placed by the chart (design.md §5 and §7). Generic: draws,
+// computes no position; the parent places the points with domain/chart-scale.ts.
+// Styles: "accent" (weekly totals), "text" (avg HR), "muted" (max HR, light and dashed).
 
-import { PLOT } from "@/components/charts/ChartFrame";
-import { scaleX, scaleY } from "@/domain/chart-scale";
+export type Point = { x: number; y: number };
 
-/** Position of point `index` in the SVG: also used to place the tooltip over it. */
-export function pointAt(index: number, values: number[], max: number): { x: number; y: number } {
-  return {
-    x: scaleX(index, values.length, PLOT.left, PLOT.right),
-    y: scaleY(values[index], max, PLOT.top, PLOT.bottom),
-  };
-}
+type LineStyle = "accent" | "text" | "muted";
 
-type LineSeriesProps = {
-  values: number[];
-  /** Value at the top of the y axis, the same as the frame's. */
-  max: number;
-  /** Index of the point drawn filled and larger (the current week), or null. */
-  emphasized: number | null;
-  onPointEnter: (index: number) => void;
-  onPointLeave: () => void;
+const LINE: Record<LineStyle, { className: string; width: number; dash?: string }> = {
+  accent: { className: "stroke-accent", width: 1.75 },
+  text: { className: "stroke-text", width: 1.5 },
+  muted: { className: "stroke-muted", width: 1, dash: "3 4" },
 };
 
-export function LineSeries({ values, max, emphasized, onPointEnter, onPointLeave }: LineSeriesProps) {
-  const points = values.map((_, index) => pointAt(index, values, max));
+/** Radius of the hollow points, for the styles that have them. */
+const MARKER_RADIUS: Record<LineStyle, number> = { accent: 4, text: 3, muted: 0 };
+
+type LineSeriesProps = {
+  points: Point[];
+  lineStyle: LineStyle;
+  /** Hollow point on each value (not for "muted"). */
+  markers?: boolean;
+  /** Index of the point drawn filled and larger (the current week), or null. */
+  emphasized?: number | null;
+  /** Hover on the points: only when the line carries the tooltip (weekly totals). */
+  onPointEnter?: (index: number) => void;
+  onPointLeave?: () => void;
+};
+
+export function LineSeries({
+  points,
+  lineStyle,
+  markers = false,
+  emphasized = null,
+  onPointEnter,
+  onPointLeave,
+}: LineSeriesProps) {
+  const line = LINE[lineStyle];
   return (
     <g>
       <polyline
         points={points.map(({ x, y }) => `${x},${y}`).join(" ")}
         fill="none"
-        strokeWidth={1.75}
-        className="stroke-accent"
+        strokeWidth={line.width}
+        strokeDasharray={line.dash}
+        className={line.className}
       />
-      {points.map(({ x, y }, index) => {
-        const isEmphasized = index === emphasized;
-        return (
-          // Points never move or reorder for given values: the index is a stable key.
-          <g key={index} onPointerEnter={() => onPointEnter(index)} onPointerLeave={onPointLeave}>
-            <circle
-              cx={x}
-              cy={y}
-              r={isEmphasized ? 5.5 : 4}
-              strokeWidth={1.75}
-              className={isEmphasized ? "fill-accent stroke-accent" : "fill-card stroke-accent"}
-            />
-            {/* Invisible larger circle: a 4-unit point is too small to hover or tap. */}
-            <circle cx={x} cy={y} r={12} fill="transparent" />
-          </g>
-        );
-      })}
+      {markers &&
+        points.map(({ x, y }, index) => {
+          const isEmphasized = index === emphasized;
+          return (
+            // Points never move or reorder for given values: the index is a stable key.
+            <g
+              key={index}
+              onPointerEnter={onPointEnter && (() => onPointEnter(index))}
+              onPointerLeave={onPointLeave}
+            >
+              <circle
+                cx={x}
+                cy={y}
+                r={isEmphasized ? MARKER_RADIUS[lineStyle] + 1.5 : MARKER_RADIUS[lineStyle]}
+                strokeWidth={line.width}
+                className={isEmphasized ? `fill-accent ${line.className}` : `fill-card ${line.className}`}
+              />
+              {/* Invisible larger circle: a 4-unit point is too small to hover or tap. */}
+              {onPointEnter && <circle cx={x} cy={y} r={12} fill="transparent" />}
+            </g>
+          );
+        })}
     </g>
   );
 }
