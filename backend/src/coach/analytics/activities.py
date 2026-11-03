@@ -33,7 +33,14 @@ def get_activity_detail(session: Session, activity_id: int) -> ActivityDetail | 
         return None
     # Same offset for every lap: a run never changes timezone in V1.
     utc_offset = row.start_time_local - row.start_time_utc.replace(tzinfo=None)
-    laps = [_to_lap_summary(lap, utc_offset) for lap in row.laps]
+    # Running totals: row.laps is ordered by lap_index (relationship order_by).
+    laps = []
+    start_distance_m = 0.0
+    start_duration_s = 0.0
+    for lap in row.laps:
+        laps.append(_to_lap_summary(lap, utc_offset, start_distance_m, start_duration_s))
+        start_distance_m += lap.distance_m
+        start_duration_s += lap.timer_time_s
     return ActivityDetail(card=_to_card(row), laps=laps)
 
 
@@ -112,7 +119,9 @@ def _to_card(row: ActivityRow) -> ActivityCard:
     )
 
 
-def _to_lap_summary(lap: LapRow, utc_offset: timedelta) -> LapSummary:
+def _to_lap_summary(
+    lap: LapRow, utc_offset: timedelta, start_distance_m: float, start_duration_s: float
+) -> LapSummary:
     return LapSummary(
         index=lap.lap_index,
         start_time_local=_to_local(lap.start_time_utc, utc_offset),
@@ -123,6 +132,10 @@ def _to_lap_summary(lap: LapRow, utc_offset: timedelta) -> LapSummary:
         avg_hr=lap.avg_hr,
         max_hr=lap.max_hr,
         trigger=lap.trigger,
+        start_distance_m=start_distance_m,
+        end_distance_m=start_distance_m + lap.distance_m,
+        start_duration_s=start_duration_s,
+        end_duration_s=start_duration_s + lap.timer_time_s,
     )
 
 

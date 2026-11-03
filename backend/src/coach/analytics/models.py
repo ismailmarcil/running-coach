@@ -37,6 +37,12 @@ class LapSummary(BaseModel):
     avg_hr: int | None
     max_hr: int | None
     trigger: str | None  # why the lap ended: "distance", "manual", "session_end"...
+    # Running totals over the previous laps, in lap order; the first lap starts at 0.
+    # The last end_distance_m may differ by a few meters from the run's distance (watch rounding).
+    start_distance_m: float
+    end_distance_m: float
+    start_duration_s: float  # timer time: pauses excluded
+    end_duration_s: float
 
 
 class ActivityDetail(BaseModel):

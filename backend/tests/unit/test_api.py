@@ -87,6 +87,22 @@ def test_detail_returns_the_card_and_its_laps(client: TestClient) -> None:
     assert detail["card"] == card
     assert len(detail["laps"]) == 5
     assert detail["laps"][0]["start_time_local"] == "2026-05-25T22:10:27"
+    assert set(detail["laps"][0]) == {
+        "index",
+        "start_time_local",
+        "end_time_local",
+        "distance_m",
+        "duration_s",
+        "avg_pace_s_per_km",
+        "avg_hr",
+        "max_hr",
+        "trigger",
+        "start_distance_m",
+        "end_distance_m",
+        "start_duration_s",
+        "end_duration_s",
+    }
+    assert detail["laps"][0]["start_distance_m"] == 0.0
 
 
 def test_detail_of_an_unknown_id_gives_404(client: TestClient) -> None:

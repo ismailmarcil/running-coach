@@ -8,6 +8,7 @@ Two kinds of tests:
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,32 @@ def test_lap_distances_add_up_to_the_run_distance(engine: Engine) -> None:
     assert detail is not None
     total = sum(lap.distance_m for lap in detail.laps)
     assert total == pytest.approx(detail.card.distance_m, abs=1.0)
+
+
+def test_running_totals_chain_from_one_lap_to_the_next(engine: Engine) -> None:
+    """Paris fixture (17 laps): lap 1 starts at 0, lap n starts where lap n-1 ends."""
+    with Session(engine) as session:
+        detail = get_activity_detail(session, id_of(engine, PARIS))
+
+    assert detail is not None
+    first = detail.laps[0]
+    assert (first.start_distance_m, first.start_duration_s) == (0.0, 0.0)
+    for previous, lap in pairwise(detail.laps):
+        assert lap.start_distance_m == previous.end_distance_m
+        assert lap.start_duration_s == previous.end_duration_s
+
+
+def test_running_totals_end_at_the_run_totals(engine: Engine) -> None:
+    """The last lap ends at the sum of the laps, close to the run's distance and timer time."""
+    with Session(engine) as session:
+        detail = get_activity_detail(session, id_of(engine, PARIS))
+
+    assert detail is not None
+    last = detail.laps[-1]
+    assert last.end_distance_m == pytest.approx(sum(lap.distance_m for lap in detail.laps))
+    assert last.end_duration_s == pytest.approx(sum(lap.duration_s for lap in detail.laps))
+    assert last.end_distance_m == pytest.approx(detail.card.distance_m, abs=1.0)
+    assert last.end_duration_s == pytest.approx(detail.card.duration_s, abs=1.0)
 
 
 def test_unknown_id_gives_none(engine: Engine) -> None:
