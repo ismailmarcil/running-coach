@@ -1,0 +1,33 @@
+# The whole app with `docker compose up --build` (archi.md §17): the API and the dashboard,
+# on http://localhost:3000. Values come from .env next to this file (see .env.example).
+
+services:
+  api:
+    build: ./backend
+    # `;` and not `&&`: the API starts even if the sync fails (no tokens, no network, 429)
+    # or a file cannot be processed. `exec`: serve replaces the shell, so Ctrl+C and
+    # `docker compose down` stop it cleanly.
+    command: sh -c "coach sync; coach process; exec coach serve --host 0.0.0.0"
+    environment:
+      COACH_DATA_DIR: /data
+      GARMINTOKENS: /tokens
+      TZ: ${TZ:?set TZ in .env (see .env.example)}
+    # Files written to the mounted folders belong to the user of the machine, not root
+    # (Linux; no effect with Docker Desktop on macOS)
+    user: "${UID:-1000}:${GID:-1000}"
+    # The folders of the machine, seen by the container: no data in the image
+    volumes:
+      - ./data:/data
+      - ${HOME}/.garminconnect:/tokens
+    # No `ports:`: the API is reachable only by the front, on the internal network
+
+  front:
+    build: ./frontend
+    environment:
+      API_URL: http://api:8000 # the api service, by its name on the internal network
+      TZ: ${TZ:?set TZ in .env (see .env.example)}
+    # This machine only: never "3000:3000", which would open the port to the whole network
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api

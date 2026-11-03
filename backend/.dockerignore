@@ -1,0 +1,23 @@
+# Never sent to Docker when building the image (archi.md §17): no data, no secrets,
+# nothing that is rebuilt inside the image.
+
+# Secrets and personal data
+.env
+.garminconnect/
+garmin_tokens.json
+*.fit
+*.zip
+data/
+
+# Rebuilt in the image by uv sync
+.venv/
+
+# Caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Not needed to run the API
+tests/
+scripts/

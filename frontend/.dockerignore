@@ -1,0 +1,14 @@
+# Never sent to Docker when building the image (archi.md §17): no secrets, nothing that
+# is rebuilt inside the image.
+
+# Secrets
+.env*
+
+# Rebuilt in the image by npm ci and npm run build
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# Caches and test output
+coverage/

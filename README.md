@@ -2,9 +2,81 @@
 
 Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`), et un dashboard web (page Overview) sont disponibles. Les autres analyses et le coach arrivent dans les prochaines étapes.
+> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`), et un dashboard web (page Overview) sont disponibles, et l'ensemble se lance avec Docker (`docker compose up`). Les autres analyses et le coach arrivent dans les prochaines étapes.
 
 Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
+
+Deux façons de lancer l'application :
+- **avec Docker** (recommandé pour l'utiliser) : une seule commande, sans installer Python ni Node. Voir ci-dessous ;
+- **sans Docker** (pour développer) : sections 1 à 6.
+
+---
+
+## Lancer avec Docker
+
+### Prérequis
+
+- **Docker** avec Compose : [Docker Desktop](https://www.docker.com/products/docker-desktop/) sur macOS et Windows, Docker Engine et le plugin Compose sous Linux. Vérifie avec `docker compose version`.
+- **Un compte Garmin Connect** et **Git**.
+
+### La première fois
+
+Depuis la racine du repo :
+
+```bash
+git clone <url-du-repo> garmin-coach
+cd garmin-coach
+cp .env.example .env          # puis ouvre .env et règle TZ (ton fuseau, ex. Europe/Paris)
+```
+
+Sous Linux seulement, mets aussi dans `.env` tes identifiants (`id -u` pour `UID`, `id -g` pour `GID`), et crée le dossier des tokens, sinon Docker le crée au nom de `root` :
+
+```bash
+mkdir -p ~/.garminconnect
+```
+
+Puis connecte-toi à Garmin (même questions que `coach login`, voir section 4) et lance l'application :
+
+```bash
+docker compose run --rm api coach login
+docker compose up --build
+```
+
+Ouvre <http://localhost:3000>. Le premier lancement est plus long : Docker construit les images, puis la synchro importe les 365 derniers jours avant que l'API démarre.
+
+### Ce que fait `docker compose up`
+
+1. **Synchro** (`coach sync`) : récupère les sorties qui manquent. Si elle échoue (pas de tokens, pas de réseau, limite de Garmin), le message est dans les logs et la suite démarre quand même, avec les données déjà présentes.
+2. **Traitement** (`coach process`) : range les nouveaux fichiers dans la base.
+3. **API** (`coach serve`), puis le **dashboard** sur <http://localhost:3000>.
+
+Une sortie arrivée sur Garmin Connect apparaît donc dans le dashboard au prochain `docker compose up`, sans autre commande.
+
+### Commandes utiles
+
+| Commande | Usage |
+|---|---|
+| `docker compose up --build` | Tout lancer (et reconstruire les images après une mise à jour du code). **Ctrl+C** pour arrêter |
+| `docker compose up -d` | Lancer en arrière-plan |
+| `docker compose down` | Arrêter et supprimer les conteneurs (tes données sont conservées) |
+| `docker compose run --rm api coach login` | Se reconnecter à Garmin (tokens expirés) |
+| `docker compose exec api coach sync` | Synchroniser pendant que l'application tourne |
+| `docker compose exec api coach process` | Traiter les nouveaux fichiers et voir le bilan |
+| `docker compose logs api` | Revoir les logs, dont les bilans de la synchro et du traitement au démarrage |
+
+### Où sont les données ?
+
+Au même endroit que sans Docker : `data/` à la racine du repo, et les tokens dans `~/.garminconnect`. Ces deux dossiers de ta machine sont **montés** dans le conteneur de l'API : il les lit et les écrit directement, ce n'est pas une copie. Les images Docker ne contiennent que le code : supprimer les conteneurs ou les images ne supprime aucune donnée.
+
+### Sécurité
+
+Seul le dashboard est accessible, et seulement depuis ta machine (`127.0.0.1:3000`). L'API n'est joignable que par le dashboard, à l'intérieur de Docker : aucun autre appareil du réseau ne peut lire tes sorties.
+
+### À savoir
+
+- Ne lance pas en même temps `docker compose up` et `uv run coach serve` : ils utiliseraient la même base.
+- Le port 3000 doit être libre : arrête `npm run dev` avant `docker compose up`.
+- Sans `TZ` dans `.env`, Docker refuse de démarrer (`required variable TZ is missing a value`) : sans fuseau, la semaine en cours serait fausse.
 
 ---
 
