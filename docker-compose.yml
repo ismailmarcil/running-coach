@@ -15,9 +15,10 @@ services:
     # Files written to the mounted folders belong to the user of the machine, not root
     # (Linux; no effect with Docker Desktop on macOS)
     user: "${UID:-1000}:${GID:-1000}"
-    # The folders of the machine, seen by the container: no data in the image
+    # The folders of the machine, seen by the container: no data in the image.
+    # DATA_DIR picks the folder of the machine (./demo for the demo); the code always reads /data.
     volumes:
-      - ./data:/data
+      - ${DATA_DIR:-./data}:/data
       - ${HOME}/.garminconnect:/tokens
     # No `ports:`: the API is reachable only by the front, on the internal network
 
