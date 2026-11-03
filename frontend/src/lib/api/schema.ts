@@ -136,6 +136,14 @@ export interface components {
             max_hr: number | null;
             /** Trigger */
             trigger: string | null;
+            /** Start Distance M */
+            start_distance_m: number;
+            /** End Distance M */
+            end_distance_m: number;
+            /** Start Duration S */
+            start_duration_s: number;
+            /** End Duration S */
+            end_duration_s: number;
         };
         /** ValidationError */
         ValidationError: {

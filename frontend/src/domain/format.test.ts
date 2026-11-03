@@ -6,6 +6,7 @@ import {
   formatAxisValue,
   formatCount,
   formatDate,
+  formatDateTime,
   formatDistance,
   formatDuration,
   formatHeartRate,
@@ -71,6 +72,17 @@ describe("formatDate", () => {
   it("keeps the calendar date of the run, even late in the evening", () => {
     // Would become Jan 1 if the server's timezone were applied to a late local time.
     expect(formatDate("2025-12-31T23:59:00", "en")).toBe("Wed, Dec 31");
+  });
+});
+
+describe("formatDateTime", () => {
+  // \s: depending on the ICU version, Intl puts a normal or a narrow no-break space before AM/PM.
+  it("adds the local wall-clock time after the date", () => {
+    expect(formatDateTime("2026-10-26T07:42:10", "en")).toMatch(/^Mon, Oct 26 · 7:42\sAM$/);
+  });
+
+  it("keeps the time of the run, late in the evening too", () => {
+    expect(formatDateTime("2025-12-31T23:59:00", "en")).toMatch(/^Wed, Dec 31 · 11:59\sPM$/);
   });
 });
 

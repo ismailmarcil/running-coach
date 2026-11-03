@@ -41,6 +41,18 @@ export function formatDate(isoLocal: string, locale: string): string {
   return formatCalendarDate(isoLocal, locale, { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** Local date-time "2026-10-26T07:42:10" -> "Mon, Oct 26 · 7:42 AM" (activity page header). */
+export function formatDateTime(isoLocal: string, locale: string): string {
+  const [hours, minutes] = isoLocal.slice(11, 16).split(":").map(Number);
+  // Same trick as formatCalendarDate: the wall-clock time is built and read in UTC.
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(1970, 0, 1, hours, minutes)));
+  return `${formatDate(isoLocal, locale)} · ${time}`;
+}
+
 /** Monday of a week "2026-10-26" -> "Oct 26" (chart tooltip: "Week of Oct 26"). */
 export function formatWeekStart(isoDate: string, locale: string): string {
   return formatCalendarDate(isoDate, locale, { month: "short", day: "numeric" });

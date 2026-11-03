@@ -1,5 +1,6 @@
 {
   "app.name": "Running coach",
+  "nav.backToOverview": "← Overview",
   "period.label": "Period",
   "period.preset.4W": "4W",
   "period.preset.12W": "12W",
