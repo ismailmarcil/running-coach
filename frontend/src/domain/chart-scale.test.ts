@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { niceScale, scaleX, scaleY } from "@/domain/chart-scale";
+import {
+  CLOCK_STEPS,
+  niceRange,
+  niceRangeAbove,
+  niceScale,
+  scaleX,
+  scaleY,
+  scaleYBetween,
+} from "@/domain/chart-scale";
 
 describe("niceScale", () => {
   it("picks a round step giving about 5 graduations", () => {
@@ -26,11 +34,56 @@ describe("niceScale", () => {
   });
 });
 
+describe("niceRange", () => {
+  it("rounds both ends to a step, without starting at 0 (heart rate)", () => {
+    expect(niceRange(141, 169)).toEqual({ min: 140, max: 170, ticks: [140, 150, 160, 170] });
+  });
+
+  it("uses clock steps for paces in seconds", () => {
+    // 5:00 to 5:45 /km
+    expect(niceRange(300, 345, CLOCK_STEPS).ticks).toEqual([300, 310, 320, 330, 340, 350]);
+    // Intervals, 4:00 to 7:00 /km: one-minute steps, not 50 s
+    expect(niceRange(240, 420, CLOCK_STEPS).ticks).toEqual([240, 300, 360, 420]);
+  });
+
+  it("gives one step when every value is the same (a single lap)", () => {
+    expect(niceRange(330.4, 330.4, CLOCK_STEPS)).toEqual({ min: 330, max: 335, ticks: [330, 335] });
+  });
+});
+
+describe("niceRangeAbove", () => {
+  it("adds one step when the max falls on a graduation", () => {
+    // Slowest lap at exactly 6:00 /km: the axis goes down to 6:15, so its bar is visible.
+    expect(niceRangeAbove(300, 360, CLOCK_STEPS)).toEqual({
+      min: 300,
+      max: 375,
+      ticks: [300, 315, 330, 345, 360, 375],
+    });
+  });
+
+  it("is niceRange otherwise", () => {
+    expect(niceRangeAbove(300, 345, CLOCK_STEPS)).toEqual(niceRange(300, 345, CLOCK_STEPS));
+  });
+});
+
 describe("scaleY", () => {
   it("puts 0 at the bottom and max at the top", () => {
     expect(scaleY(0, 50, 10, 190)).toBe(190);
     expect(scaleY(50, 50, 10, 190)).toBe(10);
     expect(scaleY(25, 50, 10, 190)).toBe(100);
+  });
+});
+
+describe("scaleYBetween", () => {
+  it("draws atBottom at the bottom and atTop at the top", () => {
+    expect(scaleYBetween(140, 140, 170, 10, 190)).toBe(190);
+    expect(scaleYBetween(170, 140, 170, 10, 190)).toBe(10);
+  });
+
+  it("inverts the axis when the bounds are swapped (fastest pace on top)", () => {
+    expect(scaleYBetween(360, 360, 300, 10, 190)).toBe(190);
+    expect(scaleYBetween(300, 360, 300, 10, 190)).toBe(10);
+    expect(scaleYBetween(330, 360, 300, 10, 190)).toBe(100);
   });
 });
 

@@ -1,11 +1,21 @@
-// Scales shared by every chart (weekly totals now, laps later): round graduations and
+// Scales shared by every chart (weekly totals, laps): round graduations and
 // value -> position in an SVG. Pure and generic: knows nothing about runs or weeks.
 
 /** Round step sizes, in increasing order: 0.5, 1, 2, 5, 10, 20, 50... */
 const STEPS = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 
+/** Round step sizes for durations in seconds, shown as m:ss (pace axis): 0:05, 0:10, 0:15... */
+export const CLOCK_STEPS = [5, 10, 15, 20, 30, 60, 120, 300, 600];
+
 /** Y axis from 0 to `max`, graduated every `step`. */
 export type AxisScale = {
+  max: number;
+  ticks: number[];
+};
+
+/** Y axis from `min` to `max` (not from 0), graduated every `step`. */
+export type RangeScale = {
+  min: number;
   max: number;
   ticks: number[];
 };
@@ -15,18 +25,55 @@ export type AxisScale = {
  * `minStep` = 1 for counts, so that an axis of runs never shows 0.5.
  */
 export function niceScale(maxValue: number, minStep = 0.5): AxisScale {
-  const steps = STEPS.filter((step) => step >= minStep);
-  const step = steps.find((candidate) => candidate >= maxValue / 5) ?? steps[steps.length - 1];
-  // At least one step: an all-zero series (no run) still gets an axis.
-  const max = Math.max(step, Math.ceil(maxValue / step) * step);
-  const count = Math.round(max / step);
-  const ticks = Array.from({ length: count + 1 }, (_, k) => k * step);
+  const { max, ticks } = niceRange(0, maxValue, STEPS.filter((step) => step >= minStep));
   return { max, ticks };
+}
+
+/**
+ * About 5 round graduations from just below `minValue` to just above `maxValue`
+ * (design.md §7: pace and heart-rate axes, which do not start at 0).
+ */
+export function niceRange(minValue: number, maxValue: number, steps = STEPS): RangeScale {
+  const step =
+    steps.find((candidate) => candidate >= (maxValue - minValue) / 5) ?? steps[steps.length - 1];
+  const min = Math.floor(minValue / step) * step;
+  // At least one step: equal values (one lap, an all-zero series) still get an axis.
+  const max = Math.max(min + step, Math.ceil(maxValue / step) * step);
+  const count = Math.round((max - min) / step);
+  const ticks = Array.from({ length: count + 1 }, (_, k) => min + k * step);
+  return { min, max, ticks };
+}
+
+/**
+ * Like niceRange, but `max` is always strictly above `maxValue` (one more step if needed).
+ * For bars that start at `max` (inverted pace axis): the slowest one never has a zero height.
+ */
+export function niceRangeAbove(minValue: number, maxValue: number, steps = STEPS): RangeScale {
+  const scale = niceRange(minValue, maxValue, steps);
+  if (scale.max > maxValue) {
+    return scale;
+  }
+  const step = scale.ticks[1] - scale.ticks[0];
+  return { ...scale, max: scale.max + step, ticks: [...scale.ticks, scale.max + step] };
 }
 
 /** Value of [0, max] -> y coordinate between `bottom` (0) and `top` (max): SVG y grows downward. */
 export function scaleY(value: number, max: number, top: number, bottom: number): number {
-  return bottom - (value / max) * (bottom - top);
+  return scaleYBetween(value, 0, max, top, bottom);
+}
+
+/**
+ * Value -> y coordinate: `atBottom` is drawn at `bottom`, `atTop` at `top`.
+ * An inverted axis just swaps them: (pace, slowest, fastest, ...) puts the fastest pace on top.
+ */
+export function scaleYBetween(
+  value: number,
+  atBottom: number,
+  atTop: number,
+  top: number,
+  bottom: number,
+): number {
+  return bottom - ((value - atBottom) / (atTop - atBottom)) * (bottom - top);
 }
 
 /** Item `index` of `count`, spread evenly between `left` and `right` (one item: centered). */
