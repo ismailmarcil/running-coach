@@ -57,6 +57,32 @@ export function niceRangeAbove(minValue: number, maxValue: number, steps = STEPS
   return { ...scale, max: scale.max + step, ticks: [...scale.ticks, scale.max + step] };
 }
 
+/**
+ * Second axis aligned on the first one's grid: exactly `tickCount` round graduations, so each
+ * grid line gets a label on both sides (laps chart: heart rate on the pace grid).
+ * Takes the smallest step that covers [minValue, maxValue], with `min` strictly below
+ * `minValue`: the lowest value never sits on the bottom line, where it would read as 0.
+ */
+export function alignedRange(
+  minValue: number,
+  maxValue: number,
+  tickCount: number,
+  minStep = 0.5,
+): RangeScale {
+  const steps = STEPS.filter((step) => step >= minStep);
+  const intervals = tickCount - 1;
+  const bottomFor = (step: number) => {
+    const min = Math.floor(minValue / step) * step;
+    return min === minValue ? min - step : min;
+  };
+  const step =
+    steps.find((candidate) => bottomFor(candidate) + intervals * candidate >= maxValue) ??
+    steps[steps.length - 1];
+  const min = bottomFor(step);
+  const ticks = Array.from({ length: tickCount }, (_, k) => min + k * step);
+  return { min, max: min + intervals * step, ticks };
+}
+
 /** Value of [0, max] -> y coordinate between `bottom` (0) and `top` (max): SVG y grows downward. */
 export function scaleY(value: number, max: number, top: number, bottom: number): number {
   return scaleYBetween(value, 0, max, top, bottom);

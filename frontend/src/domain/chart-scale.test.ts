@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  alignedRange,
   CLOCK_STEPS,
   niceRange,
   niceRangeAbove,
@@ -63,6 +64,25 @@ describe("niceRangeAbove", () => {
 
   it("is niceRange otherwise", () => {
     expect(niceRangeAbove(300, 345, CLOCK_STEPS)).toEqual(niceRange(300, 345, CLOCK_STEPS));
+  });
+});
+
+describe("alignedRange", () => {
+  it("gives exactly tickCount graduations, with the smallest round step that fits", () => {
+    // 6 pace graduations; HR from 141 to 183: a step of 5 stops at 165, 10 reaches 190.
+    expect(alignedRange(141, 183, 6, 1)).toEqual({
+      min: 140,
+      max: 190,
+      ticks: [140, 150, 160, 170, 180, 190],
+    });
+  });
+
+  it("starts strictly below the lowest value, so it is never on the bottom line", () => {
+    expect(alignedRange(140, 170, 4, 1).ticks).toEqual([120, 140, 160, 180]);
+  });
+
+  it("works with the 2 graduations of a single lap", () => {
+    expect(alignedRange(150, 150, 2, 1).ticks).toEqual([149, 150]);
   });
 });
 

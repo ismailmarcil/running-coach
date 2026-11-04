@@ -12,7 +12,7 @@ import { BarSeries } from "@/components/charts/BarSeries";
 import { LineSeries, type Point } from "@/components/charts/LineSeries";
 import { Card } from "@/components/ui/Card";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { CLOCK_STEPS, niceRange, niceRangeAbove, scaleYBetween } from "@/domain/chart-scale";
+import { alignedRange, CLOCK_STEPS, niceRangeAbove, scaleYBetween } from "@/domain/chart-scale";
 import {
   formatCount,
   formatDistance,
@@ -62,11 +62,17 @@ export function LapChart({ laps }: LapChartProps) {
   const paceAxis = niceRangeAbove(Math.min(...paces), Math.max(...paces), CLOCK_STEPS);
   const paceY = (pace: number) => scaleYBetween(pace, paceAxis.max, paceAxis.min, TOP, BOTTOM);
 
-  // Heart rate: from the lowest average to the highest max.
+  // Heart rate: from below the lowest average to the highest max, one label on each pace
+  // grid line (whole bpm only).
   const avgHrs = laps.flatMap((lap) => (lap.avg_hr === null ? [] : [lap.avg_hr]));
   const maxHrs = laps.flatMap((lap) => (lap.max_hr === null ? [] : [lap.max_hr]));
   const hasHr = avgHrs.length > 0;
-  const hrAxis = niceRange(Math.min(...avgHrs), Math.max(...maxHrs, ...avgHrs));
+  const hrAxis = alignedRange(
+    Math.min(...avgHrs),
+    Math.max(...maxHrs, ...avgHrs),
+    paceAxis.ticks.length,
+    1,
+  );
   const hrY = (bpm: number) => scaleYBetween(bpm, hrAxis.min, hrAxis.max, TOP, BOTTOM);
 
   const bars = laps.flatMap((lap, index) => {
