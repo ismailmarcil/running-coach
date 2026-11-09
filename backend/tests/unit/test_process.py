@@ -136,6 +136,19 @@ def test_rebuild_fills_the_fields_added_after_the_runs_were_stored(raw_root: Pat
         assert session.scalar(select(func.count()).where(LapRow.ascent_m.is_not(None))) > 0
 
 
+def test_rebuild_keeps_the_entered_hr_max(raw_root: Path) -> None:
+    """Spec (F9): the entered HR max is user data, kept by `coach process --rebuild`."""
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+    with Session(engine) as session, session.begin():
+        repositories.set_entered_hr_max(session, 182)
+
+    process(RawStore(raw_root), engine, rebuild=True)
+
+    with Session(engine) as session:
+        assert repositories.get_entered_hr_max(session) == 182
+
+
 def test_same_run_under_two_identities_is_stored_once(raw_root: Path) -> None:
     """Spec: the same run arrived from two sources is inserted only once."""
     same_bytes = (FIXTURES_DIR / "23012624490.fit").read_bytes()

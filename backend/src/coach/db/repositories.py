@@ -9,7 +9,7 @@ from datetime import date
 from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from coach.db.tables import ActivityRow, LapRow
+from coach.db.tables import ActivityRow, LapRow, UserProfileRow
 from coach.domain.models import ParsedActivity
 
 
@@ -123,3 +123,33 @@ def list_activities_between(session: Session, date_from: date, date_to: date) ->
 def get_activity(session: Session, activity_id: int) -> ActivityRow | None:
     """One activity with its laps, or None if the id is unknown."""
     return session.get(ActivityRow, activity_id, options=[selectinload(ActivityRow.laps)])
+
+
+PROFILE_ID = 1  # user_profile has a single row (one runner)
+
+
+def get_entered_hr_max(session: Session) -> int | None:
+    """HR max entered by the user, or None if never entered (or cleared)."""
+    row = session.get(UserProfileRow, PROFILE_ID)
+    return None if row is None else row.hr_max
+
+
+def set_entered_hr_max(session: Session, hr_max: int | None) -> None:
+    """Store the entered HR max (None clears it), creating the profile row if needed."""
+    row = session.get(UserProfileRow, PROFILE_ID)
+    if row is None:
+        session.add(UserProfileRow(id=PROFILE_ID, hr_max=hr_max))
+    else:
+        row.hr_max = hr_max  # tracked by the Session: written at commit
+
+
+def latest_watch_hr_max(session: Session) -> tuple[int, date] | None:
+    """HR max set in the watch for the most recent run that has one, with its local date."""
+    query = (
+        select(ActivityRow.watch_hr_max, ActivityRow.local_date)
+        .where(ActivityRow.watch_hr_max.is_not(None))
+        .order_by(ActivityRow.start_time_utc.desc())
+        .limit(1)
+    )
+    row = session.execute(query).first()
+    return None if row is None else (row.watch_hr_max, row.local_date)

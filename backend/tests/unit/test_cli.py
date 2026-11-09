@@ -233,6 +233,60 @@ def test_process_with_unreadable_file_lists_it_and_exits_with_1(tmp_path: Path) 
     assert "garmin/broken" in result.output
 
 
+# ---- coach profile ----
+
+
+def test_profile_without_anything_entered_or_processed() -> None:
+    result = runner.invoke(cli.app, ["profile"])
+
+    assert result.exit_code == 0
+    assert "not entered, and no run has a watch HR max" in result.output
+
+
+def test_profile_without_entered_value_shows_the_latest_watch_value(tmp_path: Path) -> None:
+    copy_fixture_to_raw(tmp_path, "23012624490")
+    runner.invoke(cli.app, ["process"])
+
+    result = runner.invoke(cli.app, ["profile"])
+
+    assert result.exit_code == 0
+    assert "not entered" in result.output
+    assert "latest:" in result.output
+    assert "2026-05-25" in result.output  # local date of the fixture run
+
+
+def test_profile_hr_max_is_stored_and_shown_as_entered() -> None:
+    result = runner.invoke(cli.app, ["profile", "--hr-max", "182"])
+
+    assert result.exit_code == 0
+    assert "HR max: 182 bpm (entered)" in result.output
+    assert "182 bpm (entered)" in runner.invoke(cli.app, ["profile"]).output  # persisted
+
+
+def test_profile_clear_hr_max_forgets_the_value() -> None:
+    runner.invoke(cli.app, ["profile", "--hr-max", "182"])
+
+    result = runner.invoke(cli.app, ["profile", "--clear-hr-max"])
+
+    assert result.exit_code == 0
+    assert "not entered" in result.output
+
+
+@pytest.mark.parametrize("value", ["99", "231", "abc"])
+def test_profile_refuses_an_invalid_hr_max(value: str) -> None:
+    result = runner.invoke(cli.app, ["profile", "--hr-max", value])
+
+    assert result.exit_code != 0
+    assert "not entered" in runner.invoke(cli.app, ["profile"]).output  # nothing stored
+
+
+def test_profile_refuses_hr_max_and_clear_together() -> None:
+    result = runner.invoke(cli.app, ["profile", "--hr-max", "182", "--clear-hr-max"])
+
+    assert result.exit_code == 1
+    assert "not both" in result.output
+
+
 # ---- coach serve ----
 
 

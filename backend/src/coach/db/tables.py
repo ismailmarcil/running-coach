@@ -1,12 +1,13 @@
 """SQLite tables (SQLAlchemy ORM): the shape of what `coach process` stores.
 
-The database is a derived view of data/raw/: it can be deleted and rebuilt at any time.
+The activities and laps tables are a derived view of data/raw/: rebuilt at any time.
+user_profile holds user data: it survives a rebuild.
 Each class is a table, each attribute a column, each instance a row.
 """
 
 from datetime import UTC, date, datetime
 
-from sqlalchemy import DateTime, Dialect, ForeignKey, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, Dialect, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -98,3 +99,16 @@ class LapRow(Base):
     descent_m: Mapped[float | None]
 
     activity: Mapped[ActivityRow] = relationship(back_populates="laps")
+
+
+class UserProfileRow(Base):
+    """What the user entered about themselves (F9). User data: never emptied by a rebuild.
+
+    A single row (id = 1): there is one runner. A missing row means nothing was entered.
+    """
+
+    __tablename__ = "user_profile"
+    __table_args__ = (CheckConstraint("id = 1", name="single_row"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    hr_max: Mapped[int | None]  # bpm; None = not entered (the watch value of each run applies)

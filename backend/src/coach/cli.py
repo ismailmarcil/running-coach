@@ -10,7 +10,9 @@ from typing import Annotated
 
 import typer
 import uvicorn
+from sqlalchemy.orm import Session
 
+from coach.analytics import profile
 from coach.api.main import create_app
 from coach.config import Settings
 from coach.db.engine import make_engine, upgrade_schema
@@ -96,6 +98,48 @@ def process_command(
         typer.echo(f"  {label}: {reason}")
     if report.failed:
         raise typer.Exit(code=1)
+
+
+@app.command("profile")
+def profile_command(
+    hr_max: Annotated[
+        int | None,
+        typer.Option(
+            "--hr-max",
+            min=profile.HR_MAX_MIN_BPM,
+            max=profile.HR_MAX_MAX_BPM,
+            help="Enter your HR max in bpm (it takes priority over the watch value).",
+        ),
+    ] = None,
+    clear_hr_max: Annotated[
+        bool,
+        typer.Option("--clear-hr-max", help="Forget the entered HR max (watch value again)."),
+    ] = False,
+) -> None:
+    """Show the runner's profile, or change the entered HR max (kept by --rebuild)."""
+    if hr_max is not None and clear_hr_max:
+        typer.echo("Use either --hr-max or --clear-hr-max, not both.", err=True)
+        raise typer.Exit(code=1)
+
+    settings = Settings()
+    engine = make_engine(settings.db_path)
+    upgrade_schema(engine)  # the profile can be entered before the first process
+    with Session(engine) as session, session.begin():  # one transaction, committed on exit
+        if hr_max is not None:
+            profile.set_hr_max(session, hr_max)
+        elif clear_hr_max:
+            profile.clear_hr_max(session)
+        current = profile.get_hr_max_profile(session)  # state after the change
+
+    if current.entered_bpm is not None:
+        typer.echo(f"HR max: {current.entered_bpm} bpm (entered)")
+    elif current.latest_watch_bpm is not None:
+        typer.echo(
+            "HR max: not entered. Each run uses the HR max set in its watch "
+            f"(latest: {current.latest_watch_bpm} bpm, on {current.latest_watch_date})."
+        )
+    else:
+        typer.echo("HR max: not entered, and no run has a watch HR max.")
 
 
 @app.command("serve")

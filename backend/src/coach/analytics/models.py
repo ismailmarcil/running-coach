@@ -75,3 +75,17 @@ class WeekList(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     weeks: list[WeekSummary]  # newest first, no gap
+
+
+class HrMaxProfile(BaseModel):
+    """What is known about the runner's HR max (F9), each value with its source.
+
+    Data only: which value an analysis uses is decided by the analysis (entered first,
+    else the watch value recorded in each run's own FIT file).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    entered_bpm: int | None  # entered by the user (coach profile --hr-max); None if not
+    latest_watch_bpm: int | None  # set in the watch, from the most recent run that has it
+    latest_watch_date: date | None  # local date of that run

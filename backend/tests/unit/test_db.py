@@ -4,6 +4,7 @@ Each test uses a fresh in-memory SQLite database, built with Base.metadata.creat
 (fast). One test checks that the Alembic migrations build exactly the same schema.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
-from coach.db.tables import ActivityRow, Base, LapRow
+from coach.db.tables import ActivityRow, Base, LapRow, UserProfileRow
 from coach.domain.models import Lap, ParsedActivity
 
 START_UTC = datetime(2026, 10, 18, 22, 30, tzinfo=UTC)  # Sunday 22:30 UTC = Monday 00:30 Paris
@@ -254,3 +255,55 @@ def test_upgrade_schema_twice_is_harmless(tmp_path: Path) -> None:
 
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(ActivityRow)) == 1
+
+
+# ---- user profile (F9: entered HR max) ----
+
+
+def test_entered_hr_max_is_none_when_never_entered(engine: Engine) -> None:
+    with Session(engine) as session:
+        assert repositories.get_entered_hr_max(session) is None
+
+
+def test_entered_hr_max_is_stored_replaced_and_cleared_in_a_single_row(engine: Engine) -> None:
+    for value in (182, 185, None):  # create the row, update it, clear it
+        with Session(engine) as session, session.begin():
+            repositories.set_entered_hr_max(session, value)
+        with Session(engine) as session:
+            assert repositories.get_entered_hr_max(session) == value
+            assert session.scalar(select(func.count()).select_from(UserProfileRow)) == 1
+
+
+def test_user_profile_refuses_a_second_row(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        repositories.set_entered_hr_max(session, 182)
+
+    with pytest.raises(IntegrityError), Session(engine) as session, session.begin():
+        session.add(UserProfileRow(id=2, hr_max=190))  # CHECK (id = 1)
+
+
+def test_latest_watch_hr_max_comes_from_the_most_recent_run_that_has_one(engine: Engine) -> None:
+    older = replace(make_activity(), watch_hr_max=185)
+    newer = replace(
+        make_activity(start_time_local=datetime(2026, 10, 26, 0, 30)),
+        start_time_utc=START_UTC + timedelta(weeks=1),
+        time_created=START_UTC + timedelta(weeks=1),
+        watch_hr_max=190,
+    )
+    newest_without_value = replace(
+        make_activity(start_time_local=datetime(2026, 11, 2, 0, 30)),
+        start_time_utc=START_UTC + timedelta(weeks=2),
+        time_created=START_UTC + timedelta(weeks=2),
+        watch_hr_max=None,
+    )
+    insert(engine, older, external_id="1", sha256="a")
+    insert(engine, newer, external_id="2", sha256="b")
+    insert(engine, newest_without_value, external_id="3", sha256="c")
+
+    with Session(engine) as session:
+        assert repositories.latest_watch_hr_max(session) == (190, date(2026, 10, 26))
+
+
+def test_latest_watch_hr_max_is_none_without_any_run(engine: Engine) -> None:
+    with Session(engine) as session:
+        assert repositories.latest_watch_hr_max(session) is None
