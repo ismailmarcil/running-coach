@@ -10,7 +10,7 @@ from datetime import UTC
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from coach.db import repositories
@@ -52,7 +52,14 @@ def stored_content(engine: Engine) -> list[tuple]:
     with Session(engine) as session:
         rows = session.scalars(select(ActivityRow).order_by(ActivityRow.external_id))
         return [
-            (row.source, row.external_id, row.distance_m, row.iso_week, len(row.laps))
+            (
+                row.source,
+                row.external_id,
+                row.distance_m,
+                row.iso_week,
+                row.watch_hr_max,
+                [(lap.lap_index, lap.ascent_m, lap.descent_m) for lap in row.laps],
+            )
             for row in rows
         ]
 
@@ -67,6 +74,7 @@ def test_process_stores_every_fixture_with_its_laps(raw_root: Path) -> None:
 
     report = process(RawStore(raw_root), engine)
 
+    assert report.deleted == 0  # not a rebuild: nothing removed
     assert report.processed == 3
     assert report.already_present == 0
     assert report.duplicates == ()
@@ -96,6 +104,36 @@ def test_rebuilding_the_database_gives_the_same_content(raw_root: Path) -> None:
     process(RawStore(raw_root), rebuilt_engine)
 
     assert stored_content(rebuilt_engine) == stored_content(first_engine)
+
+
+def test_rebuild_in_place_gives_the_same_content(raw_root: Path) -> None:
+    """Spec (F9): `coach process --rebuild` gives back the same activities and laps."""
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+    before = stored_content(engine)
+
+    report = process(RawStore(raw_root), engine, rebuild=True)
+
+    assert report.deleted == 3
+    assert report.processed == 3  # every file parsed again, none "already present"
+    assert report.already_present == 0
+    assert stored_content(engine) == before
+    assert count(engine, LapRow) == sum(FIXTURE_LAPS.values())  # no lap left over
+
+
+def test_rebuild_fills_the_fields_added_after_the_runs_were_stored(raw_root: Path) -> None:
+    """The real use: runs processed before migration 0002 have NULL in the new columns."""
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+    with Session(engine) as session, session.begin():  # state right after the migration
+        session.execute(update(ActivityRow).values(watch_hr_max=None))
+        session.execute(update(LapRow).values(ascent_m=None, descent_m=None))
+
+    process(RawStore(raw_root), engine, rebuild=True)
+
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).where(ActivityRow.watch_hr_max.is_(None))) == 0
+        assert session.scalar(select(func.count()).where(LapRow.ascent_m.is_not(None))) > 0
 
 
 def test_same_run_under_two_identities_is_stored_once(raw_root: Path) -> None:

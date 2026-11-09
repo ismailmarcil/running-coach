@@ -16,3 +16,5 @@ data/
 #Documentation et instrcutions claude.
 claude.md
 docs/
+# macOS Finder metadata
+.DS_Store

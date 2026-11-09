@@ -56,6 +56,7 @@ def add_run(
         avg_speed_mps=distance_m / timer_time_s,
         avg_hr=150,
         max_hr=170,
+        watch_hr_max=None,
         laps=(),
     )
     with Session(engine) as session, session.begin():

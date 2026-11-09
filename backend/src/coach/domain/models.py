@@ -22,6 +22,10 @@ class Lap:
     avg_hr: int | None
     max_hr: int | None
     trigger: str | None  # why the lap ended: "distance", "manual", "session_end"...
+    # Elevation gain and loss from the watch. None when the watch did not record them,
+    # never 0: a missing value must not look like a flat lap.
+    ascent_m: float | None
+    descent_m: float | None
 
 
 @dataclass(frozen=True)
@@ -40,6 +44,8 @@ class ParsedActivity:
     avg_speed_mps: float | None
     avg_hr: int | None
     max_hr: int | None
+    # Maximum heart rate set in the watch on the day of the run (not the max of this run).
+    watch_hr_max: int | None
     laps: tuple[Lap, ...]
 
     @property

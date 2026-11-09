@@ -1,6 +1,6 @@
 """Process step: turn the raw zone into database rows (raw/ -> parse_fit -> SQLite).
 
-The database is a derived view: deleting it and processing again rebuilds the same content.
+The database is a derived view: rebuilding it from raw/ gives the same content.
 """
 
 import hashlib
@@ -19,14 +19,26 @@ from coach.storage.raw_store import RawStore
 class ProcessReport:
     """Outcome of one `coach process`. Files are labelled "<source>/<external_id>"."""
 
+    deleted: int  # activities removed before processing: rebuild only, else 0
     processed: int
     already_present: int
     duplicates: tuple[tuple[str, str], ...]  # (file, activity it duplicates)
     failed: tuple[tuple[str, str], ...]  # (file, reason): unreadable, not a run...
 
 
-def process(store: RawStore, engine: Engine) -> ProcessReport:
-    """Insert every raw FIT not yet in the database. One transaction per file."""
+def process(store: RawStore, engine: Engine, rebuild: bool = False) -> ProcessReport:
+    """Insert every raw FIT not yet in the database. One transaction per file.
+
+    With `rebuild`, the derived tables are emptied first, so every raw file is parsed again
+    (how runs already stored get the fields added by a new version of the parser).
+    User data is kept: it is linked by (source, external_id) and reattaches by itself.
+    """
+    deleted = 0
+    if rebuild:
+        # Own transaction: if processing stops halfway, running the rebuild again finishes it.
+        with Session(engine) as session, session.begin():
+            deleted = repositories.delete_all_activities(session)
+
     processed = 0
     already_present = 0
     duplicates: list[tuple[str, str]] = []
@@ -59,4 +71,4 @@ def process(store: RawStore, engine: Engine) -> ProcessReport:
             repositories.insert_activity(session, source, external_id, sha256, name, activity)
             processed += 1
 
-    return ProcessReport(processed, already_present, tuple(duplicates), tuple(failed))
+    return ProcessReport(deleted, processed, already_present, tuple(duplicates), tuple(failed))

@@ -30,6 +30,7 @@ def make_activity(
         avg_speed_mps=3.33,
         avg_hr=avg_hr,
         max_hr=None if avg_hr is None else 170,
+        watch_hr_max=None,
         laps=(),
     )
 

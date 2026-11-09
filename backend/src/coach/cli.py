@@ -57,6 +57,7 @@ def sync_command(
         typer.echo(str(e), err=True)
         raise typer.Exit(code=1) from e
 
+    typer.echo("Sync report:")
     typer.echo(f"Imported: {report.imported}")
     typer.echo(f"Already present: {report.already_present}")
     typer.echo(f"Failed: {len(report.failed)} {list(report.failed) if report.failed else ''}")
@@ -67,13 +68,24 @@ def sync_command(
 
 
 @app.command("process")
-def process_command() -> None:
+def process_command(
+    rebuild: Annotated[
+        bool,
+        typer.Option(
+            "--rebuild",
+            help="Delete the stored runs and process every raw file again (user data is kept).",
+        ),
+    ] = False,
+) -> None:
     """Parse the FIT files of data/raw/ and store the runs in the database (data/coach.db)."""
     settings = Settings()
     engine = make_engine(settings.db_path)
     upgrade_schema(engine)  # creates or updates the tables: no separate setup command
-    report = process(RawStore(settings.data_dir / "raw"), engine)
+    report = process(RawStore(settings.data_dir / "raw"), engine, rebuild=rebuild)
 
+    typer.echo("Process report:")
+    if rebuild:
+        typer.echo(f"Deleted before rebuild: {report.deleted}")
     typer.echo(f"Processed: {report.processed}")
     typer.echo(f"Already present: {report.already_present}")
     typer.echo(f"Duplicates: {len(report.duplicates)}")

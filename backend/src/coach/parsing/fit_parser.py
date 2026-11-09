@@ -57,6 +57,7 @@ def _build_activity(messages: Messages) -> ParsedActivity:
         avg_speed_mps=_avg_speed(session),
         avg_hr=session.get("avg_heart_rate"),
         max_hr=session.get("max_heart_rate"),
+        watch_hr_max=_watch_hr_max(messages),
         laps=tuple(_build_lap(index, m) for index, m in enumerate(lap_messages, start=1)),
     )
 
@@ -73,7 +74,20 @@ def _build_lap(index: int, lap: Message) -> Lap:
         avg_hr=lap.get("avg_heart_rate"),
         max_hr=lap.get("max_heart_rate"),
         trigger=lap.get("lap_trigger"),
+        ascent_m=_optional_float(lap.get("total_ascent")),
+        descent_m=_optional_float(lap.get("total_descent")),
     )
+
+
+def _watch_hr_max(messages: Messages) -> int | None:
+    """Maximum heart rate set in the watch, from the time_in_zone message of the session.
+
+    The file also has one time_in_zone per lap (same setting): only the session one is read.
+    """
+    for message in messages.get("time_in_zone_mesgs", []):
+        if message.get("reference_mesg") == "session":
+            return message.get("max_heart_rate")
+    return None
 
 
 def _local_offset(activity: Message) -> timedelta:
@@ -90,6 +104,11 @@ def _avg_speed(message: Message) -> float | None:
     """Prefer enhanced_avg_speed (larger range) when the watch provides it."""
     enhanced = message.get("enhanced_avg_speed")
     return enhanced if enhanced is not None else message.get("avg_speed")
+
+
+def _optional_float(value: int | float | None) -> float | None:
+    """Domain type for an optional value stored as an integer in the FIT file (e.g. ascent)."""
+    return None if value is None else float(value)
 
 
 def _first(messages: Messages, key: str) -> Message:

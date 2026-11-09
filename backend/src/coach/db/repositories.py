@@ -6,7 +6,7 @@ starts and ends (one transaction per activity in `coach process`).
 
 from datetime import date
 
-from sqlalchemy import and_, exists, or_, select
+from sqlalchemy import and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from coach.db.tables import ActivityRow, LapRow
@@ -74,6 +74,7 @@ def insert_activity(
         avg_speed_mps=activity.avg_speed_mps,
         avg_hr=activity.avg_hr,
         max_hr=activity.max_hr,
+        watch_hr_max=activity.watch_hr_max,
         laps=[
             LapRow(
                 lap_index=lap.index,
@@ -86,12 +87,24 @@ def insert_activity(
                 avg_hr=lap.avg_hr,
                 max_hr=lap.max_hr,
                 trigger=lap.trigger,
+                ascent_m=lap.ascent_m,
+                descent_m=lap.descent_m,
             )
             for lap in activity.laps
         ],
     )
     session.add(row)
     return row
+
+
+def delete_all_activities(session: Session) -> int:
+    """Empty the derived tables (activities, and their laps by cascade) before a rebuild.
+
+    User data (tables linked by source and external_id) is never touched here.
+    Returns the number of activities deleted.
+    """
+    result = session.execute(delete(ActivityRow))
+    return result.rowcount
 
 
 def list_activities_between(session: Session, date_from: date, date_to: date) -> list[ActivityRow]:

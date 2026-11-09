@@ -195,6 +195,7 @@ def test_process_creates_the_database_and_prints_the_report(tmp_path: Path) -> N
     assert result.exit_code == 0
     assert "Processed: 2" in result.output
     assert "Failed: 0" in result.output
+    assert "Deleted" not in result.output  # only shown with --rebuild
     assert (tmp_path / "data" / "coach.db").exists()
 
 
@@ -207,6 +208,18 @@ def test_second_process_reports_already_present(tmp_path: Path) -> None:
     assert result.exit_code == 0
     assert "Processed: 0" in result.output
     assert "Already present: 1" in result.output
+
+
+def test_process_rebuild_processes_every_file_again(tmp_path: Path) -> None:
+    copy_fixture_to_raw(tmp_path, "21405677361")
+    runner.invoke(cli.app, ["process"])
+
+    result = runner.invoke(cli.app, ["process", "--rebuild"])
+
+    assert result.exit_code == 0
+    assert "Deleted before rebuild: 1" in result.output
+    assert "Processed: 1" in result.output
+    assert "Already present: 0" in result.output
 
 
 def test_process_with_unreadable_file_lists_it_and_exits_with_1(tmp_path: Path) -> None:

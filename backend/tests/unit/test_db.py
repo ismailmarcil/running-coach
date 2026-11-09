@@ -34,7 +34,10 @@ def make_activity(
     start_time_local: datetime = datetime(2026, 10, 19, 0, 30),
     device_serial: int | None = 123,
 ) -> ParsedActivity:
-    """ParsedActivity with two laps; only the fields under test vary."""
+    """ParsedActivity with two laps; only the fields under test vary.
+
+    Lap 1 has an elevation, lap 2 has none (None, as the parser gives for a missing value).
+    """
     laps = tuple(
         Lap(
             index=i,
@@ -47,6 +50,8 @@ def make_activity(
             avg_hr=150,
             max_hr=160,
             trigger="distance",
+            ascent_m=12.0 if i == 1 else None,
+            descent_m=8.0 if i == 1 else None,
         )
         for i in (1, 2)
     )
@@ -63,6 +68,7 @@ def make_activity(
         avg_speed_mps=3.33,
         avg_hr=150,
         max_hr=160,
+        watch_hr_max=190,
         laps=laps,
     )
 
@@ -200,6 +206,29 @@ def test_laps_are_stored_with_their_activity_in_order(engine: Engine) -> None:
         row = session.scalars(select(ActivityRow)).one()
         assert [lap.lap_index for lap in row.laps] == [1, 2]
         assert row.name == "Run"
+
+
+def test_elevation_and_watch_hr_max_are_stored_and_none_stays_none(engine: Engine) -> None:
+    """A missing elevation is read back as None (NULL), never as 0."""
+    insert(engine, make_activity())
+
+    with Session(engine) as session:
+        row = session.scalars(select(ActivityRow)).one()
+        assert row.watch_hr_max == 190
+        assert [(lap.ascent_m, lap.descent_m) for lap in row.laps] == [(12.0, 8.0), (None, None)]
+
+
+def test_delete_all_activities_empties_activities_and_laps(engine: Engine) -> None:
+    insert(engine, make_activity(), external_id="1", sha256="a")
+    insert(engine, make_activity(device_serial=456), external_id="2", sha256="b")
+
+    with Session(engine) as session, session.begin():
+        deleted = repositories.delete_all_activities(session)
+
+    assert deleted == 2
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ActivityRow)) == 0
+        assert session.scalar(select(func.count()).select_from(LapRow)) == 0
 
 
 # ---- migrations ----
