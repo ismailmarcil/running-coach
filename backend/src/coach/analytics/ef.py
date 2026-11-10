@@ -1,13 +1,15 @@
-"""Efficiency factor (EF) and decoupling of one run, algorithm ef-1 (science.md §2 to §11).
+"""Efficiency factor (EF) and decoupling of one run, algorithm ef-1 (science.md §2 to §12).
 
 Pure functions on segments: no database, no configuration. The caller loads the run,
 builds its segments, calls analyse_run and attaches the result to the run's identity.
+The trend over several runs (rolling_mean_ef) works on dated EF values, also pure.
 """
 
 import math
+import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from coach.analytics.parameters import EfParameters
@@ -348,3 +350,16 @@ def analyse_run(
         flags=tuple(flags),
         reliability=reliability(flags),
     )
+
+
+def rolling_mean_ef(points: Sequence[tuple[date, float]], window_days: int) -> list[float]:
+    """For each (local date, EF), the mean EF of the points in (date - window, date].
+
+    The point itself is included, and so are the other runs of the same day. A plain mean,
+    one value per run: these are runs, not a time series. Order of the input is kept.
+    """
+    window = timedelta(days=window_days)
+    return [
+        statistics.mean(ef for other_day, ef in points if day - window < other_day <= day)
+        for day, _ in points
+    ]

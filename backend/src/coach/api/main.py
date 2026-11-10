@@ -17,7 +17,15 @@ from coach.analytics.activities import (
     list_activity_cards,
     list_week_summaries,
 )
-from coach.analytics.models import ActivityCard, ActivityDetail, WeekList
+from coach.analytics.analysis import get_activity_analysis, get_ef_series
+from coach.analytics.models import (
+    ActivityAnalysis,
+    ActivityCard,
+    ActivityDetail,
+    EfSeries,
+    WeekList,
+)
+from coach.analytics.parameters import DEFAULT_PARAMETERS
 
 router = APIRouter(prefix="/api")
 
@@ -59,6 +67,27 @@ def get_activity(activity_id: int, session: SessionDep) -> ActivityDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return detail
+
+
+@router.get("/activities/{activity_id}/analysis")
+def get_analysis(activity_id: int, session: SessionDep) -> ActivityAnalysis:
+    """EF and decoupling of one run (F9), analysable or not."""
+    analysis = get_activity_analysis(session, activity_id, DEFAULT_PARAMETERS)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    return analysis
+
+
+@router.get("/analysis/ef")
+def list_ef(
+    session: SessionDep,
+    date_from: Annotated[date, Query(alias="from")],
+    date_to: Annotated[date, Query(alias="to")],
+) -> EfSeries:
+    """EF of the eligible runs between two local dates (both included), oldest first."""
+    if date_from > date_to:
+        raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
+    return get_ef_series(session, date_from, date_to, DEFAULT_PARAMETERS)
 
 
 @router.get("/weeks")

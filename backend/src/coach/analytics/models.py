@@ -8,6 +8,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from coach.analytics.ef import Flag, Reason, Reliability
+
 
 class ActivityCard(BaseModel):
     """One run, as shown in a list."""
@@ -89,3 +91,58 @@ class HrMaxProfile(BaseModel):
     entered_bpm: int | None  # entered by the user (coach profile --hr-max); None if not
     latest_watch_bpm: int | None  # set in the watch, from the most recent run that has it
     latest_watch_date: date | None  # local date of that run
+
+
+class AnalysisPortion(BaseModel):
+    """The steady portion of a run the EF is computed on: which laps, and when."""
+
+    model_config = ConfigDict(frozen=True)
+
+    first_lap: int  # 1-based lap indexes, both included
+    last_lap: int
+    lap_count: int
+    start_time_local: datetime
+    end_time_local: datetime
+    duration_s: float  # timer time: pauses excluded
+
+
+class ActivityAnalysis(BaseModel):
+    """EF and decoupling of one run (science.md, algorithm ef-1). Codes only, no sentences."""
+
+    model_config = ConfigDict(frozen=True)
+
+    activity_id: int
+    algorithm_version: str
+    analysable: bool  # False: no EF, see reasons
+    reasons: list[Reason]  # why nothing (or no decoupling) was computed
+    portion: AnalysisPortion | None  # also given when too short
+    ef: float | None  # metres per heartbeat
+    decoupling_pct: float | None
+    flags: list[Flag]
+    reliability: Reliability | None  # None when not analysable
+
+
+class EfPoint(BaseModel):
+    """One eligible run in the EF series."""
+
+    model_config = ConfigDict(frozen=True)
+
+    activity_id: int
+    local_date: date
+    ef: float
+    reliability: Reliability
+    # Rolling mean of the EF of the eligible runs over the trend window ending with this run;
+    # None when the period has too few eligible runs for a trend.
+    trend_ef: float | None
+
+
+class EfSeries(BaseModel):
+    """Response of /api/analysis/ef: the EF of the eligible runs of a period."""
+
+    model_config = ConfigDict(frozen=True)
+
+    algorithm_version: str
+    points: list[EfPoint]  # oldest first: the order of a chart
+    eligible_count: int  # eligible runs in the period (runs before it are not counted)
+    min_runs_for_trend: int  # lets the front say "3 of 5"
+    has_trend: bool  # eligible_count >= min_runs_for_trend

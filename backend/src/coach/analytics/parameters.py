@@ -28,6 +28,11 @@ class EfParameters:
     # Grades of the two halves differ by more than this (percentage points):
     # flag "uneven_terrain".
     uneven_halves_grade_pct: float = 1.0
+    # Trend over time (science.md §12): rolling mean of the EF over this many days,
+    # the run itself included.
+    trend_window_days: int = 4 * 7
+    # Fewer eligible runs in the period: no trend line.
+    min_runs_for_trend: int = 5
 
 
 DEFAULT_PARAMETERS = EfParameters()

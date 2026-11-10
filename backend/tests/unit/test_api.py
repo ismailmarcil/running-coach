@@ -2,8 +2,8 @@
 
 The database is a file in tmp_path, not `:memory:`: FastAPI runs the routes in another
 thread, and an in-memory SQLite database would look empty from there.
-The computations themselves are tested in test_activities.py: here, only HTTP matters
-(routes, parameters, status codes, JSON shape).
+The computations themselves are tested in test_activities.py and test_analysis.py: here,
+only HTTP matters (routes, parameters, status codes, JSON shape).
 """
 
 from pathlib import Path
@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from coach.analytics.ef import Flag, Reason, Reliability
 from coach.api.main import create_app
 from coach.db.engine import make_engine, upgrade_schema
 from coach.ingestion.process import process
@@ -164,3 +165,93 @@ def test_weeks_response_has_the_spec_shape(client: TestClient) -> None:
 )
 def test_weeks_with_invalid_dates_gives_422(client: TestClient, params: dict[str, str]) -> None:
     assert client.get("/api/weeks", params=params).status_code == 422
+
+
+# ---- F9: /api/activities/{id}/analysis and /api/analysis/ef ----
+
+REASONS = {reason.value for reason in Reason}
+FLAGS = {flag.value for flag in Flag}
+RELIABILITIES = {level.value for level in Reliability}
+
+
+def test_analysis_returns_codes_only(client: TestClient) -> None:
+    (card,) = client.get(
+        "/api/activities", params={"from": "2026-10-14", "to": "2026-10-14"}
+    ).json()
+
+    response = client.get(f"/api/activities/{card['id']}/analysis")
+
+    assert response.status_code == 200
+    analysis = response.json()
+    assert set(analysis) == {
+        "activity_id",
+        "algorithm_version",
+        "analysable",
+        "reasons",
+        "portion",
+        "ef",
+        "decoupling_pct",
+        "flags",
+        "reliability",
+    }
+    assert analysis["activity_id"] == card["id"]
+    assert analysis["algorithm_version"] == "ef-1"
+    # Codes from closed lists, never sentences.
+    assert set(analysis["reasons"]) <= REASONS
+    assert set(analysis["flags"]) <= FLAGS
+    # This fixture is analysable: every field is filled, the portion included.
+    assert analysis["analysable"] is True
+    assert analysis["reliability"] in RELIABILITIES
+    assert set(analysis["portion"]) == {
+        "first_lap",
+        "last_lap",
+        "lap_count",
+        "start_time_local",
+        "end_time_local",
+        "duration_s",
+    }
+
+
+def test_analysis_of_an_unknown_id_gives_404(client: TestClient) -> None:
+    response = client.get("/api/activities/999/analysis")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Activity not found"}
+
+
+def test_analysis_with_a_non_integer_id_gives_422(client: TestClient) -> None:
+    assert client.get("/api/activities/abc/analysis").status_code == 422
+
+
+def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
+    response = client.get("/api/analysis/ef", params={"from": "2025-01-01", "to": "2026-12-31"})
+
+    assert response.status_code == 200
+    ef_series = response.json()
+    assert set(ef_series) == {
+        "algorithm_version",
+        "points",
+        "eligible_count",
+        "min_runs_for_trend",
+        "has_trend",
+    }
+    assert ef_series["eligible_count"] == len(ef_series["points"]) == 1  # only 14/10 is eligible
+    # 3 fixtures: fewer than 5 eligible runs, no trend.
+    assert ef_series["has_trend"] is False
+    for point in ef_series["points"]:
+        assert set(point) == {"activity_id", "local_date", "ef", "reliability", "trend_ef"}
+        assert point["reliability"] in RELIABILITIES
+        assert point["trend_ef"] is None
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},  # both dates are required
+        {"from": "2026-01-01"},
+        {"from": "01/01/2026", "to": "2026-12-31"},  # not YYYY-MM-DD
+        {"from": "2026-12-31", "to": "2026-01-01"},  # from after to
+    ],
+)
+def test_ef_series_with_invalid_dates_gives_422(client: TestClient, params: dict[str, str]) -> None:
+    assert client.get("/api/analysis/ef", params=params).status_code == 422

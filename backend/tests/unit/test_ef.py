@@ -1,11 +1,11 @@
-"""Unit tests for the EF and decoupling analysis (ef-1, science.md §2 to §11).
+"""Unit tests for the EF and decoupling analysis (ef-1, science.md §2 to §12).
 
 Hand-built segments: each test describes a run lap by lap, so the expected result can be
 checked by hand.
 """
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -19,6 +19,7 @@ from coach.analytics.ef import (
     efficiency_factor,
     find_portion,
     reliability,
+    rolling_mean_ef,
     segments_from_laps,
     split_halves,
 )
@@ -284,3 +285,29 @@ def test_reliability_depends_on_the_number_of_flags() -> None:
     assert reliability([]) == Reliability.HIGH
     assert reliability([Flag.HILLY]) == Reliability.MEDIUM
     assert reliability([Flag.HILLY, Flag.TREADMILL]) == Reliability.LOW
+
+
+# --- Trend over time (science.md §12) ------------------------------------------------------
+
+DAY_0 = date(2026, 10, 1)
+
+
+def test_the_rolling_mean_covers_the_window_and_the_run_itself() -> None:
+    points = [
+        (DAY_0, 1.0),
+        (DAY_0 + timedelta(days=27), 2.0),  # still within 28 days of DAY_0
+        (DAY_0 + timedelta(days=28), 3.0),  # DAY_0 has left the window
+    ]
+
+    assert rolling_mean_ef(points, 28) == [1.0, 1.5, 2.5]
+
+
+def test_runs_of_the_same_day_share_the_same_mean_whatever_their_order() -> None:
+    points = [(DAY_0, 1.0), (DAY_0, 2.0)]
+
+    assert rolling_mean_ef(points, 28) == [1.5, 1.5]
+    assert rolling_mean_ef(list(reversed(points)), 28) == [1.5, 1.5]
+
+
+def test_a_lone_run_is_its_own_mean() -> None:
+    assert rolling_mean_ef([(DAY_0, 1.2)], 28) == [1.2]
