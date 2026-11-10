@@ -107,16 +107,21 @@ def delete_all_activities(session: Session) -> int:
     return result.rowcount
 
 
-def list_activities_between(session: Session, date_from: date, date_to: date) -> list[ActivityRow]:
+def list_activities_between(
+    session: Session, date_from: date, date_to: date, with_laps: bool = False
+) -> list[ActivityRow]:
     """Activities whose local date is in [date_from, date_to] (both included), newest first.
 
-    Laps are not loaded: a list only needs the activity totals.
+    By default laps are not loaded: a list only needs the activity totals. with_laps=True
+    loads the laps of all the activities in one more query (the EF series needs them).
     """
     query = (
         select(ActivityRow)
         .where(ActivityRow.local_date.between(date_from, date_to))
         .order_by(ActivityRow.start_time_utc.desc())
     )
+    if with_laps:
+        query = query.options(selectinload(ActivityRow.laps))
     return list(session.scalars(query))
 
 

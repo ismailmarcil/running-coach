@@ -44,7 +44,7 @@ def get_ef_series(
     before date_from; those runs are neither returned nor counted.
     """
     lookback_from = date_from - timedelta(days=params.trend_window_days - 1)
-    rows = repositories.list_activities_between(session, lookback_from, date_to)
+    rows = repositories.list_activities_between(session, lookback_from, date_to, with_laps=True)
     entered_hr_max = repositories.get_entered_hr_max(session)
 
     # Eligible = analysable, whatever the reliability. Rows are newest first: reversed.
