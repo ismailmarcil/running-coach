@@ -91,4 +91,4 @@ while pos < end:
 print("\nData messages per type:")
 for name, n in sorted(counts.items(), key=lambda x: -x[1]):
     print(f"  {name:13} {n}")
-print(f"\nFinal CRC (2 bytes): {data[end:end + 2].hex(' ')}")
+print(f"\nFinal CRC (2 bytes): {data[end : end + 2].hex(' ')}")

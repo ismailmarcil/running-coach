@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Draft v0.3 — 2026-11-07. Algorithm version: `ef-1` (lap granularity). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
+> Draft v0.4 — 2026-11-10. Algorithm version: `ef-1` (lap granularity). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
 
 ## 1. Purpose and principles
 
@@ -19,7 +19,8 @@ All calculations work on **segments**, never directly on laps or on raw points. 
 
 | Field | Meaning |
 |---|---|
-| `start` | Start instant (UTC) |
+| `lap_index` | Lap the segment comes from (names the first and last lap of the portion) |
+| `start`, `end` | Start and end instants (UTC) |
 | `duration_s` | Timer time (pauses excluded) |
 | `distance_m` | Distance |
 | `avg_speed_mps` | Average speed |
@@ -61,7 +62,7 @@ HRmax is a property of the **runner**, not of each run.
 - **Aerobic heart-rate ceiling**: a dedicated function turns the profile into a ceiling, or *none* if HRmax is unknown. Its contract stays the same when its method improves:
   - `ef-1`: **75 % of HRmax**. This approximates the aerobic threshold: in Friel's method it is about 30 bpm below the lactate-threshold heart rate, itself roughly 90 % of HRmax (for HRmax = 190: about 141 bpm, 74 %);
   - later, if a lactate-threshold heart rate is available: that value minus 30 bpm.
-- If HRmax is unknown, the ceiling check is skipped and the result carries the flag `hr_max_unknown` (§11).
+- If HRmax is unknown, the ceiling check is skipped and the result carries the flag `hr_max_unknown` (§11), unless the run has an aerobic label: the label already says the run is aerobic, so nothing is left unchecked (§4).
 - Weight, age, VO2max and heart-rate values are health data: never logged, never sent anywhere.
 
 ## 4. Run labels
@@ -185,7 +186,7 @@ This function will be reused for grade correction (§10).
 
 1. Build the segments (one per lap).
 2. Read the labels: a non-aerobic label stops here (`excluded_by_label`); an aerobic label skips the ceiling check.
-3. Compute the aerobic ceiling from the profile, or none (`hr_max_unknown`).
+3. Compute the aerobic ceiling from the profile, or none (`hr_max_unknown`, except with an aerobic label).
 4. Find the portion (§5); stop if there is none or if it is too short.
 5. Compute the EF on the portion.
 6. Split the portion into two halves (§7) and compute the decoupling, if the portion has at least 2 laps.
@@ -212,7 +213,7 @@ Each EF and decoupling result comes with the list of flags that apply to it. The
 | `uneven_terrain` | Decoupling | Grade of the two halves differs by > 1 point | Decoupling partly reflects the terrain |
 | `few_laps` | EF, decoupling | Fewer than 4 laps in the portion | Steadiness poorly checked; coarse halves |
 | `treadmill` | EF, decoupling | `sub_sport` is treadmill, or label *treadmill* | Speed comes from the accelerometer, not GPS |
-| `hr_max_unknown` | EF, decoupling | No HRmax available | Aerobic intensity not checked |
+| `hr_max_unknown` | EF, decoupling | No HRmax available, and no aerobic label | Aerobic intensity not checked |
 | `grade_unknown` | EF, decoupling | Elevation gain or loss missing on a lap of the portion (or of a half) | Terrain not checked: a hilly run cannot be detected |
 
 **Reliability level**, derived from the number of flags (simple on purpose): no flag → `high`; one flag → `medium`; two or more → `low`.

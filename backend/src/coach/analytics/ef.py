@@ -332,7 +332,7 @@ def analyse_run(
         flags.append(Flag.FEW_LAPS)
     if sub_sport == TREADMILL or TREADMILL in labels:
         flags.append(Flag.TREADMILL)
-    if hr_max is None:
+    if hr_max is None and not skip_ceiling:  # an aerobic label leaves nothing unchecked
         flags.append(Flag.HR_MAX_UNKNOWN)
     if portion_grade is None or (half_grades is not None and None in half_grades):
         flags.append(Flag.GRADE_UNKNOWN)
