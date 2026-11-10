@@ -41,6 +41,13 @@ class Flag(StrEnum):
     GRADE_UNKNOWN = "grade_unknown"
 
 
+class DecouplingVerdict(StrEnum):
+    """Reading of the decoupling (science.md §7.2), so that no client applies a threshold."""
+
+    STABLE = "stable"
+    DRIFT = "drift"
+
+
 class Reliability(StrEnum):
     HIGH = "high"
     MEDIUM = "medium"
@@ -89,6 +96,7 @@ class RunAnalysis:
     portion: Portion | None  # also given when too short
     ef: float | None  # metres per heartbeat
     decoupling_pct: float | None
+    decoupling_verdict: DecouplingVerdict | None  # None when there is no decoupling
     flags: tuple[Flag, ...]
     reliability: Reliability | None  # None when not analysable
 
@@ -232,6 +240,13 @@ def decoupling_pct(first: Sequence[Segment], second: Sequence[Segment]) -> float
     return (ef_first - efficiency_factor(second)) / ef_first * 100
 
 
+def decoupling_verdict(pct: float | None, params: EfParameters) -> DecouplingVerdict | None:
+    """stable below the threshold (negative values included), drift at or above; None if none."""
+    if pct is None:
+        return None
+    return DecouplingVerdict.STABLE if pct < params.good_decoupling_pct else DecouplingVerdict.DRIFT
+
+
 # --- Grade (science.md §8) --------------------------------------------------------------
 
 
@@ -277,6 +292,7 @@ def _not_analysable(reason: Reason, portion: Portion | None, params: EfParameter
         portion=portion,
         ef=None,
         decoupling_pct=None,
+        decoupling_verdict=None,
         flags=(),
         reliability=None,
     )
@@ -347,6 +363,7 @@ def analyse_run(
         portion=_portion(portion),
         ef=ef,
         decoupling_pct=decoupling,
+        decoupling_verdict=decoupling_verdict(decoupling, params),
         flags=tuple(flags),
         reliability=reliability(flags),
     )

@@ -28,6 +28,8 @@ class EfParameters:
     # Grades of the two halves differ by more than this (percentage points):
     # flag "uneven_terrain".
     uneven_halves_grade_pct: float = 1.0
+    # Decoupling below this value (%): verdict "stable", else "drift" (science.md §7.2).
+    good_decoupling_pct: float = 5.0
     # Trend over time (science.md §12): rolling mean of the EF over this many days,
     # the run itself included.
     trend_window_days: int = 4 * 7

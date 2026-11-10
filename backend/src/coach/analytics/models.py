@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from coach.analytics.ef import Flag, Reason, Reliability
+from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
 
 
 class ActivityCard(BaseModel):
@@ -118,6 +118,7 @@ class ActivityAnalysis(BaseModel):
     portion: AnalysisPortion | None  # also given when too short
     ef: float | None  # metres per heartbeat
     decoupling_pct: float | None
+    decoupling_verdict: DecouplingVerdict | None  # None when there is no decoupling
     flags: list[Flag]
     reliability: Reliability | None  # None when not analysable
 

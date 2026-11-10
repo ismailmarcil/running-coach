@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from coach.analytics.ef import Flag, Reason, Reliability
+from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.api.main import create_app
 from coach.db.engine import make_engine, upgrade_schema
 from coach.ingestion.process import process
@@ -172,6 +172,7 @@ def test_weeks_with_invalid_dates_gives_422(client: TestClient, params: dict[str
 REASONS = {reason.value for reason in Reason}
 FLAGS = {flag.value for flag in Flag}
 RELIABILITIES = {level.value for level in Reliability}
+VERDICTS = {verdict.value for verdict in DecouplingVerdict}
 
 
 def test_analysis_returns_codes_only(client: TestClient) -> None:
@@ -191,6 +192,7 @@ def test_analysis_returns_codes_only(client: TestClient) -> None:
         "portion",
         "ef",
         "decoupling_pct",
+        "decoupling_verdict",
         "flags",
         "reliability",
     }
@@ -202,6 +204,7 @@ def test_analysis_returns_codes_only(client: TestClient) -> None:
     # This fixture is analysable: every field is filled, the portion included.
     assert analysis["analysable"] is True
     assert analysis["reliability"] in RELIABILITIES
+    assert analysis["decoupling_verdict"] in VERDICTS
     assert set(analysis["portion"]) == {
         "first_lap",
         "last_lap",

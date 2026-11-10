@@ -116,6 +116,7 @@ def _to_activity_analysis(row: ActivityRow, analysis: RunAnalysis) -> ActivityAn
         portion=None if analysis.portion is None else _to_portion(analysis.portion, row),
         ef=analysis.ef,
         decoupling_pct=analysis.decoupling_pct,
+        decoupling_verdict=analysis.decoupling_verdict,
         flags=list(analysis.flags),
         reliability=analysis.reliability,
     )

@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Draft v0.4 — 2026-11-10. Algorithm version: `ef-1` (lap granularity). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
+> Draft v0.5 — 2026-11-10 (v0.5: decoupling verdict codes, §7.2). Algorithm version: `ef-1` (lap granularity). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
 
 ## 1. Purpose and principles
 
@@ -149,7 +149,17 @@ At least **2 laps** are needed in the portion; otherwise both halves come from t
 
 ### 7.2 Interpretation
 
-- **Below 5 %**: good aerobic endurance at that duration and that pace.
+Two levels in `ef-1`, each with a code (the threshold is a parameter, §13):
+
+| Decoupling | Code | Meaning |
+|---|---|---|
+| Below 5 % (negative values included) | `stable` | Good aerobic endurance at that duration and that pace |
+| 5 % or more | `drift` | Heart rate drifted up and/or speed dropped in the second half |
+
+No code when there is no decoupling (reason `not_enough_laps`, or run not analysable).
+
+The three levels of Uphill Athlete (0–3.5 %, 3.5–5 %, above 5 %) are not used: they belong to a test of the aerobic threshold (40 to 60 min of constant effort), not to the reading of any run.
+
 - Positive: in the second half, heart rate drifted up and/or speed dropped.
 - Negative values are possible (faster second half) and are reported as they are.
 - Decoupling compares the run **with itself**. Weather, fatigue and average terrain are roughly the same in both halves, so it is less sensitive to daily conditions than a comparison of EF between runs.

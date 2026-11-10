@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from coach.analytics import profile
 from coach.analytics.analysis import get_activity_analysis, get_ef_series
-from coach.analytics.ef import Flag, Reason, Reliability
+from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.analytics.models import ActivityAnalysis, EfSeries
 from coach.analytics.parameters import DEFAULT_PARAMETERS
 from coach.db.engine import make_engine
@@ -126,6 +126,7 @@ def test_a_steady_run_gives_its_ef_and_its_portion_in_local_time(engine: Engine)
     assert result.analysable
     assert result.ef == pytest.approx(1.15, abs=0.005)  # spec: 6:00 /km at 145 bpm -> 1.15
     assert result.decoupling_pct == pytest.approx(0.0)
+    assert result.decoupling_verdict == DecouplingVerdict.STABLE
     assert result.flags == []
     assert result.reliability == Reliability.HIGH
     assert result.portion is not None
@@ -146,6 +147,7 @@ def test_the_entered_hr_max_wins_over_the_watch(engine: Engine) -> None:
     assert result is not None
     assert not result.analysable
     assert result.reasons == [Reason.NO_STEADY_PORTION]
+    assert result.decoupling_verdict is None
 
 
 def test_without_any_hr_max_the_run_is_flagged(engine: Engine) -> None:

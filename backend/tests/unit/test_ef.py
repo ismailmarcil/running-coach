@@ -10,12 +10,14 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from coach.analytics.ef import (
+    DecouplingVerdict,
     Flag,
     Reason,
     Reliability,
     Segment,
     analyse_run,
     choose_hr_max,
+    decoupling_verdict,
     efficiency_factor,
     find_portion,
     reliability,
@@ -198,6 +200,21 @@ def test_decoupling_of_a_heart_rate_drift() -> None:
     result = analyse_run(segments, HR_MAX, None, PARAMS)
 
     assert result.decoupling_pct == pytest.approx(3.33, abs=0.01)
+    assert result.decoupling_verdict == DecouplingVerdict.STABLE
+
+
+@pytest.mark.parametrize(
+    ("pct", "verdict"),
+    [
+        (3.2, DecouplingVerdict.STABLE),
+        (-2.0, DecouplingVerdict.STABLE),  # faster second half
+        (5.0, DecouplingVerdict.DRIFT),  # the threshold itself is a drift
+        (6.0, DecouplingVerdict.DRIFT),
+        (None, None),  # no decoupling, no verdict
+    ],
+)
+def test_decoupling_verdict(pct: float | None, verdict: DecouplingVerdict | None) -> None:
+    assert decoupling_verdict(pct, PARAMS) == verdict
 
 
 def test_a_single_lap_run_gives_ef_but_no_decoupling() -> None:
@@ -206,6 +223,7 @@ def test_a_single_lap_run_gives_ef_but_no_decoupling() -> None:
     assert result.analysable
     assert result.ef == pytest.approx(1.15, abs=0.005)
     assert result.decoupling_pct is None
+    assert result.decoupling_verdict is None
     assert result.reasons == (Reason.NOT_ENOUGH_LAPS,)
     assert result.flags == (Flag.FEW_LAPS,)
     assert result.reliability == Reliability.MEDIUM
