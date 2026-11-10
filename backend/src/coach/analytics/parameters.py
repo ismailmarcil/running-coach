@@ -1,0 +1,33 @@
+"""Thresholds of the EF and decoupling analysis (science.md §13).
+
+These values are part of the algorithm, not user settings: they are not read from the
+configuration. Changing one changes the algorithm version.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class EfParameters:
+    """All thresholds of one algorithm version, passed as an argument to the analysis."""
+
+    algorithm_version: str = "ef-1"
+    # Aerobic ceiling = this fraction of HR max (science.md §3).
+    aerobic_ceiling_fraction: float = 0.75
+    # A sequence of laps is steady when the time-weighted coefficient of variation of
+    # their speeds (std / mean, a ratio, not a percentage) is at or below this value.
+    max_speed_cv: float = 0.10
+    # Shorter portions give reason "too_short".
+    min_portion_duration_s: float = 20 * 60
+    # Fewer laps in the portion: no decoupling, reason "not_enough_laps".
+    min_laps_for_decoupling: int = 2
+    # Fewer laps in the portion: flag "few_laps".
+    few_laps_below: int = 4
+    # Mean absolute grade of the portion above this value (%): flag "hilly".
+    hilly_grade_pct: float = 2.0
+    # Grades of the two halves differ by more than this (percentage points):
+    # flag "uneven_terrain".
+    uneven_halves_grade_pct: float = 1.0
+
+
+DEFAULT_PARAMETERS = EfParameters()
