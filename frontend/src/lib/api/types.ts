@@ -19,3 +19,21 @@ export type Week = Schemas["WeekSummary"];
 
 /** Response of /api/weeks: { weeks: Week[] }, the envelope where period totals will be added. */
 export type WeekList = Schemas["WeekList"];
+
+/** EF and decoupling of one run, analysable or not (GET /api/activities/{id}/analysis). */
+export type ActivityAnalysis = Schemas["ActivityAnalysis"];
+
+/** The steady portion the EF is computed on: first and last lap (1-based, as Lap.index). */
+export type AnalysisPortion = Schemas["AnalysisPortion"];
+
+/** Why EF or decoupling was not computed (code, translated by the front). */
+export type Reason = Schemas["Reason"];
+
+/** Why a computed result may be less reliable (code, translated by the front). */
+export type Flag = Schemas["Flag"];
+
+/** Reliability level of a computed result: high, medium or low. */
+export type Reliability = Schemas["Reliability"];
+
+/** Reading of the decoupling (stable or drift), decided by the backend: no threshold in the front. */
+export type DecouplingVerdict = Schemas["DecouplingVerdict"];

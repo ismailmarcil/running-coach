@@ -44,6 +44,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activities/{activity_id}/analysis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Analysis
+         * @description EF and decoupling of one run (F9), analysable or not.
+         */
+        get: operations["get_analysis_api_activities__activity_id__analysis_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analysis/ef": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Ef
+         * @description EF of the eligible runs between two local dates (both included), oldest first.
+         */
+        get: operations["list_ef_api_analysis_ef_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/weeks": {
         parameters: {
             query?: never;
@@ -70,6 +110,29 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActivityAnalysis
+         * @description EF and decoupling of one run (science.md, algorithm ef-1). Codes only, no sentences.
+         */
+        ActivityAnalysis: {
+            /** Activity Id */
+            activity_id: number;
+            /** Algorithm Version */
+            algorithm_version: string;
+            /** Analysable */
+            analysable: boolean;
+            /** Reasons */
+            reasons: components["schemas"]["Reason"][];
+            portion: components["schemas"]["AnalysisPortion"] | null;
+            /** Ef */
+            ef: number | null;
+            /** Decoupling Pct */
+            decoupling_pct: number | null;
+            decoupling_verdict: components["schemas"]["DecouplingVerdict"] | null;
+            /** Flags */
+            flags: components["schemas"]["Flag"][];
+            reliability: components["schemas"]["Reliability"] | null;
+        };
         /**
          * ActivityCard
          * @description One run, as shown in a list.
@@ -102,6 +165,76 @@ export interface components {
             /** Laps */
             laps: components["schemas"]["LapSummary"][];
         };
+        /**
+         * AnalysisPortion
+         * @description The steady portion of a run the EF is computed on: which laps, and when.
+         */
+        AnalysisPortion: {
+            /** First Lap */
+            first_lap: number;
+            /** Last Lap */
+            last_lap: number;
+            /** Lap Count */
+            lap_count: number;
+            /**
+             * Start Time Local
+             * Format: date-time
+             */
+            start_time_local: string;
+            /**
+             * End Time Local
+             * Format: date-time
+             */
+            end_time_local: string;
+            /** Duration S */
+            duration_s: number;
+        };
+        /**
+         * DecouplingVerdict
+         * @description Reading of the decoupling (science.md §7.2), so that no client applies a threshold.
+         * @enum {string}
+         */
+        DecouplingVerdict: "stable" | "drift";
+        /**
+         * EfPoint
+         * @description One eligible run in the EF series.
+         */
+        EfPoint: {
+            /** Activity Id */
+            activity_id: number;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Ef */
+            ef: number;
+            reliability: components["schemas"]["Reliability"];
+            /** Trend Ef */
+            trend_ef: number | null;
+        };
+        /**
+         * EfSeries
+         * @description Response of /api/analysis/ef: the EF of the eligible runs of a period.
+         */
+        EfSeries: {
+            /** Algorithm Version */
+            algorithm_version: string;
+            /** Points */
+            points: components["schemas"]["EfPoint"][];
+            /** Eligible Count */
+            eligible_count: number;
+            /** Min Runs For Trend */
+            min_runs_for_trend: number;
+            /** Has Trend */
+            has_trend: boolean;
+        };
+        /**
+         * Flag
+         * @description Why a computed result may be less reliable (science.md §11).
+         * @enum {string}
+         */
+        Flag: "hilly" | "uneven_terrain" | "few_laps" | "treadmill" | "hr_max_unknown" | "grade_unknown";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -145,6 +278,17 @@ export interface components {
             /** End Duration S */
             end_duration_s: number;
         };
+        /**
+         * Reason
+         * @description Why EF or decoupling was not computed (science.md §11).
+         * @enum {string}
+         */
+        Reason: "excluded_by_label" | "no_steady_portion" | "too_short" | "not_enough_laps";
+        /**
+         * Reliability
+         * @enum {string}
+         */
+        Reliability: "high" | "medium" | "low";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -250,6 +394,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_analysis_api_activities__activity_id__analysis_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityAnalysis"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_ef_api_analysis_ef_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EfSeries"];
                 };
             };
             /** @description Validation Error */
