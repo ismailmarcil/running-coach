@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Draft v0.5 — 2026-11-10 (v0.5: decoupling verdict codes, §7.2). Algorithm version: `ef-1` (lap granularity). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
+> Draft v0.6 — 2026-11-11 (v0.6: calibration of `ef-1`: steadiness threshold lowered to 0.05, decoupling code `negative`). Algorithm version: `ef-1` (lap granularity, **in calibration**). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
 
 ## 1. Purpose and principles
 
@@ -92,7 +92,7 @@ The result always states the portion: first and last lap, start and end, duratio
 
 **Limits at lap granularity:**
 - **Heart-rate lag.** When an effort starts or changes, heart rate takes 2 to 3 minutes to stabilise. `ef-1` does not correct for this: removing a whole lap would discard too much. If the portion starts at the very beginning of the run (no warm-up), its first minutes have a heart rate that is still low: the EF of the first half is slightly overestimated, and so is the decoupling.
-- **Steadiness inside a lap** is invisible: a lap that mixes fast and slow running has a regular average.
+- **Steadiness inside a lap** is invisible: a lap that mixes fast and slow running has a regular average. In particular, an **interval session recorded with automatic 1 km laps** looks steady (each lap mixes efforts and recoveries): it is not detected. Until a check at point granularity exists (§14), such runs are excluded through their label (`intervals`, §4).
 - A run recorded as a **single lap** cannot be checked for steadiness: it is flagged `few_laps` (§11).
 - Standing still with auto-pause off is counted as running time.
 
@@ -149,19 +149,22 @@ At least **2 laps** are needed in the portion; otherwise both halves come from t
 
 ### 7.2 Interpretation
 
-Two levels in `ef-1`, each with a code (the threshold is a parameter, §13):
+Three levels in `ef-1`, each with a code (the 5 % threshold is a parameter, §13):
 
 | Decoupling | Code | Meaning |
 |---|---|---|
-| Below 5 % (negative values included) | `stable` | Good aerobic endurance at that duration and that pace |
+| Below 0 % | `negative` | The second half was more efficient than the first. Often due to terrain (downhill or tailwind in the second half), cooler conditions, or a faster second half that heart rate did not have time to follow. Not a sign of a problem |
+| 0 % to below 5 % | `stable` | Good aerobic endurance at that duration and that pace |
 | 5 % or more | `drift` | Heart rate drifted up and/or speed dropped in the second half |
+
+The 0 % boundary is not a tuned threshold: it is where the meaning changes (second half less efficient, or more efficient). TrainingPeaks reports negative values in very fit athletes (in cycling, in a steady group ride) and reads them as a good sign; in running, the causes listed above are the usual explanations.
 
 No code when there is no decoupling (reason `not_enough_laps`, or run not analysable).
 
 The three levels of Uphill Athlete (0–3.5 %, 3.5–5 %, above 5 %) are not used: they belong to a test of the aerobic threshold (40 to 60 min of constant effort), not to the reading of any run.
 
 - Positive: in the second half, heart rate drifted up and/or speed dropped.
-- Negative values are possible (faster second half) and are reported as they are.
+- Negative values are possible and get their own code (`negative`, see above).
 - Decoupling compares the run **with itself**. Weather, fatigue and average terrain are roughly the same in both halves, so it is less sensitive to daily conditions than a comparison of EF between runs.
 - It is more meaningful on long steady runs than on a 20-minute portion.
 
@@ -245,14 +248,21 @@ All thresholds are explicit parameters, defined in **one place in the code** (`a
 
 - The analysis functions **receive** this object as an argument (no global state). The application uses the default values; tests can pass other values without touching any configuration.
 - These values are **not** in `.env`: they are part of the algorithm, identical for every user and versioned with the code. A user changing them locally would get numbers that no longer match this document.
-- **Changing a value changes the algorithm version** (§15) and requires recomputing the history.
+- **Changing a value changes the algorithm version** (§15) and requires recomputing the history. **Exception: while a version is in calibration**, its values are adjusted on real runs without changing its name; each adjustment is logged in §15. The version is frozen once calibrated; from then on, any change creates a new version.
 
 Values marked *to calibrate* are first estimates, to be checked on real runs.
+
+**Why 0.05 for the steadiness of laps.**
+- The coefficient of variation is **relative** (standard deviation / mean): it does not depend on how fast the runner is. 0.05 means the lap speeds vary by about 5 % around their mean, i.e. about ±17 s/km at 5:40 /km, or ±20 s/km at 6:40 /km. The same rule applies to a beginner and to a fast runner.
+- Lap averages are already smoothed by the watch, so their variation is much lower than the per-second variation: a lap threshold must be lower than a per-second one.
+- First calibration (`ef-1` data, 27 runs of one runner, mostly automatic 1 km laps): steady easy runs had a lap variation between 0.01 and 0.05; sessions with manual laps around efforts reached 0.12 to 0.14. 0.10 let mixed runs through; 0.05 keeps the steady runs and excludes them.
+- This is a first estimate from one runner: it must be checked on other runners (different levels, terrain, lap settings) before being considered stable.
+- It does not solve interval sessions recorded with automatic 1 km laps (§5): those need the label `intervals` (§4), or a check at point granularity (§14).
 
 | Parameter | Value (`ef-1`) | Status |
 |---|---|---|
 | Aerobic heart-rate ceiling | 75 % of HRmax | To calibrate |
-| Maximum coefficient of variation of lap speeds | 0.10 | To calibrate (lap averages are smoother than per-second speeds: a lower value may be needed) |
+| Maximum coefficient of variation of lap speeds | 0.05 | To calibrate on more runners (see below) |
 | Minimum portion duration | 20 min | Fixed (TrainingPeaks) |
 | Minimum laps for decoupling | 2 | Fixed (definition) |
 | Laps below which `few_laps` applies | 4 | To calibrate |
@@ -281,6 +291,7 @@ What changes:
 
 | Version | Date | Changes |
 |---|---|---|
+| `ef-1` (calibration) | 2026-11-11 | Steadiness threshold lowered from 0.10 to 0.05 (§13); decoupling code `negative` for values below 0 (§7.2) |
 | `ef-1` | 2026-11 | First version: lap granularity; longest steady and aerobic portion; aerobic ceiling at 75 % of HRmax (user value, else the watch value of the run); labels with priority to non-aerobic ones; decoupling split at the middle of the duration; grade measured but not corrected |
 
 Each stored result records the version that produced it. A new version means recomputing the history from the raw files.

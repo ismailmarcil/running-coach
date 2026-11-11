@@ -30,5 +30,7 @@ services:
     # This machine only: never "3000:3000", which would open the port to the whole network
     ports:
       - "127.0.0.1:3000:3000"
+      #le front accessible depuis le réseau local. 
+      #"3000:3000" 
     depends_on:
       - api

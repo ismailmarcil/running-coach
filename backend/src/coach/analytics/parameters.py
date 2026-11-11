@@ -13,10 +13,10 @@ class EfParameters:
 
     algorithm_version: str = "ef-1"
     # Aerobic ceiling = this fraction of HR max (science.md §3).
-    aerobic_ceiling_fraction: float = 0.75
+    aerobic_ceiling_fraction: float = 0.90
     # A sequence of laps is steady when the time-weighted coefficient of variation of
     # their speeds (std / mean, a ratio, not a percentage) is at or below this value.
-    max_speed_cv: float = 0.10
+    max_speed_cv: float = 0.05
     # Shorter portions give reason "too_short".
     min_portion_duration_s: float = 20 * 60
     # Fewer laps in the portion: no decoupling, reason "not_enough_laps".
