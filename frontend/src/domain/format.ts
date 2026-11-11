@@ -36,6 +36,28 @@ export function formatCount(count: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(count);
 }
 
+/** Efficiency factor, in m per heartbeat: 1.1534 -> "1.15" (the unit is a translated text). */
+export function formatEf(ef: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(ef);
+}
+
+/** A value already in percent, one decimal: 3.24 -> "3.2%", -1.4 -> "-1.4%" (sign kept). */
+export function formatPercent(percent: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(percent / 100);
+}
+
+/** Texts joined the locale's way: ["a"] -> "a", ["a", "b"] -> "a and b". */
+export function formatList(items: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(items);
+}
+
 /** Local date-time "2026-10-26T18:59:31" -> "Mon, Oct 26". */
 export function formatDate(isoLocal: string, locale: string): string {
   return formatCalendarDate(isoLocal, locale, { weekday: "short", month: "short", day: "numeric" });

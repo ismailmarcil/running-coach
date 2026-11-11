@@ -4,12 +4,14 @@
 // avg HR (solid line) and max HR (light, dashed) on a right axis. Drawn in real pixels:
 // the plot scrolls horizontally when the laps need more than the available width, while
 // both axes stay in place. Tooltip on the hovered lap. Values are the API's, only formatted
-// and placed.
+// and placed. Optional highlight of the analysed portion (design.md §7.1): band behind its
+// laps, other laps dimmed, dashed "½" line at its middle in time, sentence under the chart.
 
 import { useState } from "react";
 
 import { BarSeries } from "@/components/charts/BarSeries";
 import { LineSeries, type Point } from "@/components/charts/LineSeries";
+import { RangeBand, RangeMarker } from "@/components/charts/RangeHighlight";
 import { Card } from "@/components/ui/Card";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { alignedRange, CLOCK_STEPS, niceRangeAbove, scaleYBetween } from "@/domain/chart-scale";
@@ -21,10 +23,11 @@ import {
   formatPace,
 } from "@/domain/format";
 import { lapLabelStep, showsLapLabel } from "@/domain/lap-labels";
+import { portionGeometry } from "@/domain/portion-geometry";
 import { useChartHover } from "@/hooks/useChartHover";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useLocale, useT } from "@/hooks/useT";
-import type { Lap } from "@/lib/api/types";
+import type { AnalysisPortion, Lap } from "@/lib/api/types";
 
 /** Geometry in px: chart height, top and bottom of the plot, width of the two axes. */
 const HEIGHT = 230;
@@ -37,11 +40,23 @@ const MIN_LAP_WIDTH = 24;
 /** Share of a lap's width taken by its bar, centered. */
 const BAR_RATIO = 0.64;
 
-type LapChartProps = {
-  laps: Lap[];
+/** The analysed portion to show on the chart (F9). */
+export type LapHighlight = {
+  portion: AnalysisPortion;
+  /** false when the HR max is unknown: the sentence does not mention the aerobic ceiling. */
+  aerobicCeilingChecked: boolean;
+  /** false when the decoupling was not computed (not_enough_laps): no "½" line, no halves. */
+  showMiddle: boolean;
+  /** false: nothing changes on the chart (the highlight is drawn, but transparent). */
+  visible: boolean;
 };
 
-export function LapChart({ laps }: LapChartProps) {
+type LapChartProps = {
+  laps: Lap[];
+  highlight?: LapHighlight;
+};
+
+export function LapChart({ laps, highlight }: LapChartProps) {
   const t = useT();
   const locale = useLocale();
   const { ref, width } = useElementWidth<HTMLDivElement>();
@@ -75,13 +90,27 @@ export function LapChart({ laps }: LapChartProps) {
   );
   const hrY = (bpm: number) => scaleYBetween(bpm, hrAxis.min, hrAxis.max, TOP, BOTTOM);
 
+  // Portion in lap slots (null: no highlight, or a lap of the portion is not drawn).
+  const geometry = highlight === undefined ? null : portionGeometry(highlight.portion, laps);
+  const visible = highlight?.visible === true && geometry !== null;
+  const outside = (index: number) =>
+    geometry !== null && (index < geometry.firstSlot || index > geometry.lastSlot);
+
   const bars = laps.flatMap((lap, index) => {
     if (lap.avg_pace_s_per_km === null) {
       return []; // no distance: no pace, no bar
     }
     const y = paceY(lap.avg_pace_s_per_km);
     const barWidth = lapWidth * BAR_RATIO;
-    return [{ x: center(index) - barWidth / 2, y, width: barWidth, height: BOTTOM - y }];
+    return [
+      {
+        x: center(index) - barWidth / 2,
+        y,
+        width: barWidth,
+        height: BOTTOM - y,
+        dimmed: visible && outside(index),
+      },
+    ];
   });
   const hrPoints = (pick: (lap: Lap) => number | null): Point[] =>
     laps.flatMap((lap, index) => {
@@ -114,6 +143,14 @@ export function LapChart({ laps }: LapChartProps) {
                 {t("activity.maxHr")}
               </span>
             </>
+          )}
+          {geometry !== null && (
+            <span
+              className={`flex items-center gap-1 transition-opacity duration-150 ${visible ? "opacity-100" : "opacity-0"}`}
+            >
+              <span className="inline-block h-2.5 w-3 border-[0.5px] border-accent bg-accent/10" />
+              {t("analysis.legend")}
+            </span>
           )}
         </span>
       </div>
@@ -167,12 +204,30 @@ export function LapChart({ laps }: LapChartProps) {
                 className="stroke-line"
               />
             ))}
+            {geometry !== null && (
+              <RangeBand
+                x={geometry.firstSlot * lapWidth}
+                width={(geometry.lastSlot - geometry.firstSlot + 1) * lapWidth}
+                top={TOP - 6}
+                bottom={BOTTOM}
+                visible={visible}
+              />
+            )}
             <BarSeries bars={bars} />
             {hasHr && (
               <>
                 <LineSeries points={hrPoints((lap) => lap.max_hr)} lineStyle="muted" />
                 <LineSeries points={hrPoints((lap) => lap.avg_hr)} lineStyle="text" markers />
               </>
+            )}
+            {geometry !== null && highlight?.showMiddle === true && (
+              <RangeMarker
+                x={geometry.middle * lapWidth}
+                top={TOP - 2}
+                bottom={BOTTOM}
+                label={t("analysis.middleMark")}
+                visible={visible}
+              />
             )}
             {laps.map((lap, index) =>
               showsLapLabel(lap.index, labelStep) ? (
@@ -226,7 +281,44 @@ export function LapChart({ laps }: LapChartProps) {
           </Tooltip>
         )}
       </div>
+
+      {highlight !== undefined && geometry !== null && (
+        <PortionText highlight={highlight} visible={visible} />
+      )}
     </Card>
+  );
+}
+
+type PortionTextProps = {
+  highlight: LapHighlight;
+  visible: boolean;
+};
+
+/**
+ * Two light lines under the chart: which laps were analysed and for how long, then what the
+ * dashed line means. Always laid out (transparent when hidden), so the card never jumps.
+ */
+function PortionText({ highlight, visible }: PortionTextProps) {
+  const t = useT();
+  const locale = useLocale();
+  const { portion, aerobicCeilingChecked, showMiddle } = highlight;
+  const values = {
+    first: formatCount(portion.first_lap, locale),
+    last: formatCount(portion.last_lap, locale),
+    duration: formatDuration(portion.duration_s, locale),
+  };
+  return (
+    <div
+      className={`mt-2 text-xs text-secondary transition-opacity duration-150 ${visible ? "opacity-100" : "opacity-0"}`}
+      aria-hidden={!visible}
+    >
+      <p>
+        {aerobicCeilingChecked
+          ? t("analysis.portion", values)
+          : t("analysis.portion.hrMaxUnknown", values)}
+      </p>
+      {showMiddle && <p>{t("analysis.portion.middle")}</p>}
+    </div>
   );
 }
 

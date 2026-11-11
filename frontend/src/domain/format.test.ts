@@ -9,9 +9,12 @@ import {
   formatDateTime,
   formatDistance,
   formatDuration,
+  formatEf,
   formatHeartRate,
+  formatList,
   formatMonth,
   formatPace,
+  formatPercent,
   formatWeekStart,
 } from "@/domain/format";
 
@@ -104,5 +107,23 @@ describe("formatCount", () => {
   it("formats a count with the locale's digits", () => {
     expect(formatCount(4, "en")).toBe("4");
     expect(formatCount(1200, "en")).toBe("1,200");
+  });
+});
+
+describe("analysis values", () => {
+  it("formats the EF with two decimals", () => {
+    expect(formatEf(1.1534, "en")).toBe("1.15");
+    expect(formatEf(1.1, "en")).toBe("1.10");
+  });
+
+  it("formats a percent with one decimal, keeping the sign", () => {
+    expect(formatPercent(3.24, "en")).toBe("3.2%");
+    expect(formatPercent(-1.4, "en")).toBe("-1.4%");
+    expect(formatPercent(12, "en")).toBe("12.0%");
+  });
+
+  it("joins texts the locale's way", () => {
+    expect(formatList(["too short"], "en")).toBe("too short");
+    expect(formatList(["a", "b"], "en")).toBe("a and b");
   });
 });

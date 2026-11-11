@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
+import { ActivityAnalysisSection } from "@/components/activity/ActivityAnalysisSection";
 import { ActivityCard } from "@/components/activity/ActivityCard";
-import { LapChart } from "@/components/activity/LapChart";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { getActivity } from "@/services/activities.service";
 import { getActivityAnalysis } from "@/services/analysis.service";
@@ -21,9 +21,7 @@ export default async function ActivityPage({ params }: PageProps<"/activities/[i
   return (
     <PageLayout showBackLink>
       <ActivityCard activity={detail.card} variant="header" />
-      <LapChart laps={detail.laps} />
-      {/* TEMPORARY (F9 front, sub-step 1): raw analysis, replaced by the cards in sub-step 3. */}
-      <pre className="overflow-x-auto text-xs">{JSON.stringify(analysis, null, 2)}</pre>
+      <ActivityAnalysisSection laps={detail.laps} analysis={analysis} />
     </PageLayout>
   );
 }
