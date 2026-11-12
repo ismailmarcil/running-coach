@@ -44,6 +44,7 @@ class Flag(StrEnum):
 class DecouplingVerdict(StrEnum):
     """Reading of the decoupling (science.md §7.2), so that no client applies a threshold."""
 
+    NEGATIVE = "negative"
     STABLE = "stable"
     DRIFT = "drift"
 
@@ -241,10 +242,14 @@ def decoupling_pct(first: Sequence[Segment], second: Sequence[Segment]) -> float
 
 
 def decoupling_verdict(pct: float | None, params: EfParameters) -> DecouplingVerdict | None:
-    """stable below the threshold (negative values included), drift at or above; None if none."""
+    """negative below 0, stable from 0 to below the threshold, drift at or above; None if none."""
     if pct is None:
         return None
-    return DecouplingVerdict.STABLE if pct < params.good_decoupling_pct else DecouplingVerdict.DRIFT
+    if pct < 0:
+        return DecouplingVerdict.NEGATIVE
+    if pct < params.good_decoupling_pct:
+        return DecouplingVerdict.STABLE
+    return DecouplingVerdict.DRIFT
 
 
 # --- Grade (science.md §8) --------------------------------------------------------------

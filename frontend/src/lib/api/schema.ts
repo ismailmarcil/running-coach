@@ -194,7 +194,7 @@ export interface components {
          * @description Reading of the decoupling (science.md §7.2), so that no client applies a threshold.
          * @enum {string}
          */
-        DecouplingVerdict: "stable" | "drift";
+        DecouplingVerdict: "negative" | "stable" | "drift";
         /**
          * EfPoint
          * @description One eligible run in the EF series.

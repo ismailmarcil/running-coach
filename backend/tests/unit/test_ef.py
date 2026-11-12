@@ -23,6 +23,7 @@ from coach.analytics.ef import (
     reliability,
     rolling_mean_ef,
     segments_from_laps,
+    speed_cv,
     split_halves,
 )
 from coach.analytics.parameters import DEFAULT_PARAMETERS
@@ -168,6 +169,25 @@ def test_a_lap_without_speed_interrupts_the_portion() -> None:
     assert [s.lap_index for s in portion] == [4, 5, 6, 7]
 
 
+@pytest.mark.parametrize(
+    ("ratio", "steady_laps"),
+    [
+        (1.4, 1),  # 0.07 with the ef-1 threshold of 0.05: only one lap stays steady
+        (0.8, 6),  # 0.04: the whole run is steady
+    ],
+)
+def test_steadiness_follows_the_speed_cv_threshold(ratio: float, steady_laps: int) -> None:
+    # Laps alternate at ±cv around 6:00 /km, with equal durations: their CV is exactly cv.
+    # cv is derived from the parameter, so the test follows a new calibration.
+    cv = ratio * PARAMS.max_speed_cv
+    segments = make_run([(6, EASY * (1 + cv), 145), (6, EASY * (1 - cv), 145)] * 3)
+
+    portion = find_portion(segments, 150.0, PARAMS)
+
+    assert speed_cv(segments) == pytest.approx(cv)
+    assert len(portion) == steady_laps
+
+
 def test_on_a_tie_the_earliest_portion_is_kept() -> None:
     segments = make_run([(6, EASY, 145)] * 4 + [(6, EASY, 165)] + [(6, EASY, 145)] * 4)
 
@@ -206,8 +226,9 @@ def test_decoupling_of_a_heart_rate_drift() -> None:
 @pytest.mark.parametrize(
     ("pct", "verdict"),
     [
+        (-1.0, DecouplingVerdict.NEGATIVE),  # more efficient second half
+        (0.0, DecouplingVerdict.STABLE),  # 0 itself is stable
         (3.2, DecouplingVerdict.STABLE),
-        (-2.0, DecouplingVerdict.STABLE),  # faster second half
         (5.0, DecouplingVerdict.DRIFT),  # the threshold itself is a drift
         (6.0, DecouplingVerdict.DRIFT),
         (None, None),  # no decoupling, no verdict

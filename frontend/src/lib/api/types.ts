@@ -35,5 +35,5 @@ export type Flag = Schemas["Flag"];
 /** Reliability level of a computed result: high, medium or low. */
 export type Reliability = Schemas["Reliability"];
 
-/** Reading of the decoupling (stable or drift), decided by the backend: no threshold in the front. */
+/** Reading of the decoupling (negative, stable or drift), decided by the backend: no threshold in the front. */
 export type DecouplingVerdict = Schemas["DecouplingVerdict"];
