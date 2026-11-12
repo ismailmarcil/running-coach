@@ -3,7 +3,7 @@
 // Weekly totals chart (design.md §5): one metric at a time, current week emphasized,
 // tooltip with the three totals of the hovered week. Values are the API's, only formatted.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ChartFrame, PLOT } from "@/components/charts/ChartFrame";
 import { LineSeries, type Point } from "@/components/charts/LineSeries";
@@ -36,9 +36,11 @@ type WeeklyChartProps = {
   weeks: Week[];
   /** Custom period: say under the chart that weekly totals cover whole weeks. */
   showFullWeeksNote?: boolean;
+  /** Shown after the title, e.g. the type filter (" · Easy, Long"); nothing when absent. */
+  titleSuffix?: ReactNode;
 };
 
-export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartProps) {
+export function WeeklyChart({ weeks, showFullWeeksNote = false, titleSuffix }: WeeklyChartProps) {
   const t = useT();
   const locale = useLocale();
   const [metric, setMetric] = useState<WeeklyMetric>("distance");
@@ -63,7 +65,10 @@ export function WeeklyChart({ weeks, showFullWeeksNote = false }: WeeklyChartPro
   return (
     <Card className="p-3.5">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-secondary">{t("chart.title")}</span>
+        <span className="text-xs text-secondary">
+          {t("chart.title")}
+          {titleSuffix}
+        </span>
         <SegmentedControl options={options} value={metric} onChange={setMetric} label={t("chart.metric")} />
       </div>
       <div className="relative">

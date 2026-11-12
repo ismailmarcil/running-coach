@@ -16,28 +16,51 @@ export class ApiError extends Error {
   }
 }
 
-/** Query parameters; undefined values are left out of the URL. */
-export type Query = Record<string, string | undefined>;
+/**
+ * Query parameters; undefined values are left out of the URL. An array is a repeated
+ * parameter (?labels=easy&labels=long); an empty array adds nothing.
+ */
+export type Query = Record<string, string | readonly string[] | undefined>;
 
 /** GET `path` on the API and return its JSON body, typed as T by the caller. */
 export async function apiGet<T>(path: string, query: Query = {}): Promise<T> {
   const url = new URL(path, API_URL);
   for (const [name, value] of Object.entries(query)) {
-    if (value !== undefined) {
+    if (typeof value === "string") {
       url.searchParams.set(name, value);
+    } else if (value !== undefined) {
+      for (const item of value) {
+        url.searchParams.append(name, item); // append, not set: one entry per value
+      }
     }
   }
+  return request<T>(url, { method: "GET" });
+}
 
+/** PUT `body` (sent as JSON) on `path` and return the JSON response, typed as T by the caller. */
+export async function apiPut<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(new URL(path, API_URL), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Shared by every method: send, turn any failure into an ApiError, read the JSON body. */
+async function request<T>(url: URL, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    // no-store: always fresh data (it changes after each `coach process`)
-    response = await fetch(url, { cache: "no-store" });
+    // no-store: always fresh data (it changes after each `coach process` or label change)
+    response = await fetch(url, { ...init, cache: "no-store" });
   } catch {
     // fetch only throws when there is no answer at all: API stopped, wrong URL...
     throw new ApiError(`API unreachable at ${API_URL}`, null);
   }
   if (!response.ok) {
-    throw new ApiError(`GET ${url.pathname} failed with status ${response.status}`, response.status);
+    throw new ApiError(
+      `${init.method} ${url.pathname} failed with status ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as T;
 }

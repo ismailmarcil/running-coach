@@ -8,9 +8,11 @@ import type { Activity } from "@/lib/api/types";
 
 type ActivityGridProps = {
   activities: Activity[];
+  /** Query of the Overview, passed to each card's link (see ActivityCard). */
+  linkSearch?: string;
 };
 
-export function ActivityGrid({ activities }: ActivityGridProps) {
+export function ActivityGrid({ activities, linkSearch }: ActivityGridProps) {
   if (activities.length === 0) {
     const t = getT();
     return <StateMessage message={t("activities.empty")} />;
@@ -18,7 +20,7 @@ export function ActivityGrid({ activities }: ActivityGridProps) {
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       {activities.map((activity) => (
-        <ActivityCard key={activity.id} activity={activity} />
+        <ActivityCard key={activity.id} activity={activity} linkSearch={linkSearch} />
       ))}
     </div>
   );

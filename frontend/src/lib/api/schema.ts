@@ -14,6 +14,8 @@ export interface paths {
         /**
          * List Activities
          * @description Cards of the runs between two local dates (both included), newest first.
+         *
+         *     Label filter, "or" logic: runs with one of `labels`, or without any if `unlabelled`.
          */
         get: operations["list_activities_api_activities_get"];
         put?: never;
@@ -36,6 +38,46 @@ export interface paths {
          * @description One run with its laps.
          */
         get: operations["get_activity_api_activities__activity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/activities/{activity_id}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Activity Labels
+         * @description Replace every label of a run (F10); returns the labels now set, in display order.
+         */
+        put: operations["put_activity_labels_api_activities__activity_id__labels_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Labels
+         * @description The label catalogue (F10), in display order.
+         */
+        get: operations["get_labels_api_labels_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -96,6 +138,7 @@ export interface paths {
          * @description Weekly totals with their runs, whole ISO weeks, newest first.
          *
          *     Without dates: the last 12 weeks. Only `to`: the 12 weeks ending with it.
+         *     Label filter as in /activities: the totals only count the filtered runs.
          */
         get: operations["list_weeks_api_weeks_get"];
         put?: never;
@@ -164,6 +207,16 @@ export interface components {
             card: components["schemas"]["ActivityCard"];
             /** Laps */
             laps: components["schemas"]["LapSummary"][];
+            /** Labels */
+            labels: string[];
+        };
+        /**
+         * ActivityLabels
+         * @description The labels of one run: body of PUT /api/activities/{id}/labels, and its response.
+         */
+        ActivityLabels: {
+            /** Labels */
+            labels: string[];
         };
         /**
          * AnalysisPortion
@@ -240,6 +293,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * Label
+         * @description One label of the catalogue (F10, science.md §4). The front end translates the code.
+         */
+        Label: {
+            /** Code */
+            code: string;
+            family: components["schemas"]["LabelFamily"];
+            /** Display Order */
+            display_order: number;
+        };
+        /**
+         * LabelFamily
+         * @description Family of a run label (science.md §4). Fixed in the code: the analysis depends on it.
+         *
+         *     The labels themselves (the catalogue) are in the database and may grow; each belongs
+         *     to exactly one family. The values are those stored in labels.family.
+         * @enum {string}
+         */
+        LabelFamily: "aerobic" | "non_aerobic" | "context";
         /**
          * LapSummary
          * @description One lap of a run, as shown in the detail view.
@@ -349,6 +422,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
+                labels?: string[] | null;
+                unlabelled?: boolean;
             };
             header?: never;
             path?: never;
@@ -403,6 +478,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_activity_labels_api_activities__activity_id__labels_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivityLabels"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLabels"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_labels_api_labels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Label"][];
                 };
             };
         };
@@ -475,6 +605,8 @@ export interface operations {
             query?: {
                 from?: string | null;
                 to?: string | null;
+                labels?: string[] | null;
+                unlabelled?: boolean;
             };
             header?: never;
             path?: never;

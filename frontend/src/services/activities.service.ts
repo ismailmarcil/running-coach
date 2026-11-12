@@ -3,14 +3,18 @@
 import "server-only";
 
 import type { Period } from "@/domain/period";
+import type { TypeFilter } from "@/domain/type-filter";
 import { ApiError, apiGet } from "@/lib/api/client";
 import type { Activity, ActivityDetail } from "@/lib/api/types";
 
-import { toPeriodQuery } from "./period-query";
+import { toPeriodFilterQuery } from "./period-filter-query";
 
-/** Runs of the period (exact dates, both included), newest first (GET /api/activities). */
-export function listActivities(period: Period): Promise<Activity[]> {
-  return apiGet<Activity[]>("/api/activities", toPeriodQuery(period));
+/**
+ * Runs of the period (exact dates, both included) that pass the type filter, newest first
+ * (GET /api/activities).
+ */
+export function listActivities(period: Period, filter: TypeFilter): Promise<Activity[]> {
+  return apiGet<Activity[]>("/api/activities", toPeriodFilterQuery(period, filter));
 }
 
 /**

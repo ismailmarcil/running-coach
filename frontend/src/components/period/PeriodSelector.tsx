@@ -4,18 +4,21 @@ import { useState } from "react";
 
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { FIXED_PRESETS, type Period, type Preset } from "@/domain/period";
-import { usePeriodNavigation } from "@/hooks/usePeriodNavigation";
+import type { TypeFilter } from "@/domain/type-filter";
+import { useOverviewNavigation } from "@/hooks/useOverviewNavigation";
 import { useT } from "@/hooks/useT";
 
 type PeriodSelectorProps = {
   /** Period read from the URL by the page: gives the active button and the initial dates. */
   current: Period;
+  /** Type filter read from the URL: kept as is when the period changes. */
+  filter: TypeFilter;
 };
 
 /** Presets 4W / 12W / 6M / 1Y, or Custom with two dates. Every choice goes into the URL. */
-export function PeriodSelector({ current }: PeriodSelectorProps) {
+export function PeriodSelector({ current, filter }: PeriodSelectorProps) {
   const t = useT();
-  const goTo = usePeriodNavigation();
+  const navigate = useOverviewNavigation();
   // State kept in the browser between two renders: are the date fields shown, and their values.
   const [showDates, setShowDates] = useState(current.preset === "custom");
   const [from, setFrom] = useState(current.from);
@@ -27,7 +30,7 @@ export function PeriodSelector({ current }: PeriodSelectorProps) {
       return;
     }
     setShowDates(false);
-    goTo({ preset });
+    navigate({ preset }, filter);
   }
 
   function changeDates(nextFrom: string, nextTo: string) {
@@ -35,7 +38,7 @@ export function PeriodSelector({ current }: PeriodSelectorProps) {
     setTo(nextTo);
     // An empty field gives ""; "YYYY-MM-DD" strings compare like dates.
     if (nextFrom !== "" && nextTo !== "" && nextFrom <= nextTo) {
-      goTo({ preset: "custom", from: nextFrom, to: nextTo });
+      navigate({ preset: "custom", from: nextFrom, to: nextTo }, filter);
     }
   }
 

@@ -12,6 +12,7 @@ import {
   formatEf,
   formatHeartRate,
   formatList,
+  formatNameList,
   formatMonth,
   formatPace,
   formatPercent,
@@ -125,5 +126,13 @@ describe("analysis values", () => {
   it("joins texts the locale's way", () => {
     expect(formatList(["too short"], "en")).toBe("too short");
     expect(formatList(["a", "b"], "en")).toBe("a and b");
+  });
+});
+
+describe("formatNameList", () => {
+  it("separates names with commas, without 'and' (design.md §6 and §7)", () => {
+    expect(formatNameList(["Easy"], "en")).toBe("Easy");
+    expect(formatNameList(["Race pace", "Track"], "en")).toBe("Race pace, Track");
+    expect(formatNameList(["Easy", "Long", "Trail"], "en")).toBe("Easy, Long, Trail");
   });
 });

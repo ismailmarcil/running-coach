@@ -23,9 +23,14 @@ import type { Activity } from "@/lib/api/types";
 type ActivityCardProps = {
   activity: Activity;
   variant?: "list" | "header";
+  /**
+   * List variant: query of the Overview ("period=12W&labels=easy"), added to the link so that
+   * the Activity page can link back to the same Overview. "" or absent: no query.
+   */
+  linkSearch?: string;
 };
 
-export function ActivityCard({ activity, variant = "list" }: ActivityCardProps) {
+export function ActivityCard({ activity, variant = "list", linkSearch = "" }: ActivityCardProps) {
   const t = getT();
   const locale = getLocale();
   const isHeader = variant === "header";
@@ -54,7 +59,10 @@ export function ActivityCard({ activity, variant = "list" }: ActivityCardProps) 
   }
   return (
     // block: a link is inline by default; as a block it fills its grid cell like the card
-    <Link href={`/activities/${activity.id}`} className="block">
+    <Link
+      href={`/activities/${activity.id}${linkSearch === "" ? "" : `?${linkSearch}`}`}
+      className="block"
+    >
       {card}
     </Link>
   );

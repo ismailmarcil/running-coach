@@ -9,7 +9,9 @@ import { getT } from "@/i18n/server";
 export default function Loading() {
   const t = getT();
   return (
-    <PageLayout showBackLink>
+    // A loading.tsx gets no searchParams: the link goes to the default Overview while loading,
+    // then the page replaces it with the one that keeps the Overview's query.
+    <PageLayout backHref="/">
       <StateMessage message={t("state.loading")} />
     </PageLayout>
   );

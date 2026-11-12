@@ -37,3 +37,12 @@ export type Reliability = Schemas["Reliability"];
 
 /** Reading of the decoupling (negative, stable or drift), decided by the backend: no threshold in the front. */
 export type DecouplingVerdict = Schemas["DecouplingVerdict"];
+
+/** One run label of the catalogue: code, family and display order (GET /api/labels, F10). */
+export type Label = Schemas["Label"];
+
+/** Family of a label (aerobic, non_aerobic, context): fixed in the backend, the analysis depends on it. */
+export type LabelFamily = Schemas["LabelFamily"];
+
+/** The labels of one run, in display order: body and response of PUT /api/activities/{id}/labels. */
+export type ActivityLabels = Schemas["ActivityLabels"];

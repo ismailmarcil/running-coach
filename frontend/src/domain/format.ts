@@ -58,6 +58,11 @@ export function formatList(items: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: "conjunction" }).format(items);
 }
 
+/** Names separated the locale's way, without "and": ["Easy", "Long"] -> "Easy, Long". */
+export function formatNameList(items: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale, { type: "unit", style: "short" }).format(items);
+}
+
 /** Local date-time "2026-10-26T18:59:31" -> "Mon, Oct 26". */
 export function formatDate(isoLocal: string, locale: string): string {
   return formatCalendarDate(isoLocal, locale, { weekday: "short", month: "short", day: "numeric" });
