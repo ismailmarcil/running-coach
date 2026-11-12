@@ -5,6 +5,7 @@ at once to the whole history. Shared by the API and, later, the coach. The calle
 provides the Session and the parameters.
 """
 
+from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from coach.analytics.ef import (
     Portion,
     RunAnalysis,
+    RunLabel,
     analyse_run,
     choose_hr_max,
     rolling_mean_ef,
@@ -20,8 +22,8 @@ from coach.analytics.ef import (
 from coach.analytics.models import ActivityAnalysis, AnalysisPortion, EfPoint, EfSeries
 from coach.analytics.parameters import EfParameters
 from coach.db import repositories
-from coach.db.tables import ActivityRow, LapRow
-from coach.domain.models import Lap
+from coach.db.tables import ActivityRow, LabelRow, LapRow
+from coach.domain.models import LabelFamily, Lap
 
 
 def get_activity_analysis(
@@ -32,7 +34,8 @@ def get_activity_analysis(
     if row is None:
         return None
     entered_hr_max = repositories.get_entered_hr_max(session)
-    return _to_activity_analysis(row, _analyse(row, entered_hr_max, params))
+    labels = repositories.labels_by_activity(session, [row.id]).get(row.id, [])
+    return _to_activity_analysis(row, _analyse(row, labels, entered_hr_max, params))
 
 
 def get_ef_series(
@@ -46,11 +49,12 @@ def get_ef_series(
     lookback_from = date_from - timedelta(days=params.trend_window_days - 1)
     rows = repositories.list_activities_between(session, lookback_from, date_to, with_laps=True)
     entered_hr_max = repositories.get_entered_hr_max(session)
+    labels_by_id = repositories.labels_by_activity(session, [row.id for row in rows])
 
     # Eligible = analysable, whatever the reliability. Rows are newest first: reversed.
     eligible: list[tuple[ActivityRow, float, RunAnalysis]] = []
     for row in reversed(rows):
-        analysis = _analyse(row, entered_hr_max, params)
+        analysis = _analyse(row, labels_by_id.get(row.id, []), entered_hr_max, params)
         if analysis.ef is not None:
             eligible.append((row, analysis.ef, analysis))
 
@@ -81,12 +85,22 @@ def get_ef_series(
     )
 
 
-def _analyse(row: ActivityRow, entered_hr_max: int | None, params: EfParameters) -> RunAnalysis:
-    """Run ef-1 on one stored run. HR max: the entered one, else the watch value of this run."""
+def _analyse(
+    row: ActivityRow,
+    labels: Sequence[LabelRow],
+    entered_hr_max: int | None,
+    params: EfParameters,
+) -> RunAnalysis:
+    """Run ef-1 on one stored run, with its labels (F10).
+
+    HR max: the entered one, else the watch value of this run.
+    """
     segments = segments_from_laps([_to_lap(lap) for lap in row.laps])
     hr_max = choose_hr_max(entered_hr_max, row.watch_hr_max)
-    # Labels (F10) do not exist yet: analyse_run gets its default, no label.
-    return analyse_run(segments, hr_max, row.sub_sport, params)
+    run_labels = frozenset(
+        RunLabel(code=label.code, family=LabelFamily(label.family)) for label in labels
+    )
+    return analyse_run(segments, hr_max, row.sub_sport, params, labels=run_labels)
 
 
 def _to_lap(row: LapRow) -> Lap:

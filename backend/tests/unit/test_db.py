@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
-from coach.db.tables import ActivityRow, Base, LapRow, UserProfileRow
+from coach.db.tables import ActivityAnnotationRow, ActivityRow, Base, LapRow, UserProfileRow
 from coach.domain.models import Lap, ParsedActivity
 
 START_UTC = datetime(2026, 10, 18, 22, 30, tzinfo=UTC)  # Sunday 22:30 UTC = Monday 00:30 Paris
@@ -307,3 +307,134 @@ def test_latest_watch_hr_max_comes_from_the_most_recent_run_that_has_one(engine:
 def test_latest_watch_hr_max_is_none_without_any_run(engine: Engine) -> None:
     with Session(engine) as session:
         assert repositories.latest_watch_hr_max(session) is None
+
+
+# ---- labels (F10) ----
+
+
+@pytest.fixture
+def catalogue_engine() -> Engine:
+    """In-memory database built by the migrations: the label catalogue is filled."""
+    engine = make_engine(Path(":memory:"))
+    upgrade_schema(engine)
+    return engine
+
+
+def set_labels(engine: Engine, external_id: str, codes: list[str]) -> None:
+    with Session(engine) as session, session.begin():
+        repositories.replace_activity_labels(session, "garmin", external_id, codes)
+
+
+def labels_of(engine: Engine, external_id: str) -> list[str]:
+    with Session(engine) as session:
+        query = select(ActivityRow.id).where(ActivityRow.external_id == external_id)
+        activity_id = session.scalars(query).one()
+        labels = repositories.labels_by_activity(session, [activity_id]).get(activity_id, [])
+        return [label.code for label in labels]
+
+
+def filtered(engine: Engine, labels: list[str], unlabelled: bool) -> list[str]:
+    """external_id of the runs of October 2026 kept by the label filter."""
+    with Session(engine) as session:
+        rows = repositories.list_activities_between(
+            session, date(2026, 10, 1), date(2026, 10, 31), labels=labels, unlabelled=unlabelled
+        )
+        return sorted(row.external_id for row in rows)
+
+
+def test_migration_fills_the_catalogue_of_science_md_in_display_order(
+    catalogue_engine: Engine,
+) -> None:
+    with Session(catalogue_engine) as session:
+        labels = repositories.list_labels(session)
+
+    assert [(label.code, label.family) for label in labels] == [
+        ("easy", "aerobic"),
+        ("recovery", "aerobic"),
+        ("long", "aerobic"),
+        ("tempo", "non_aerobic"),
+        ("intervals", "non_aerobic"),
+        ("hills", "non_aerobic"),
+        ("fartlek", "non_aerobic"),
+        ("progression", "non_aerobic"),
+        ("race_pace", "non_aerobic"),
+        ("race", "non_aerobic"),
+        ("trail", "context"),
+        ("track", "context"),
+        ("treadmill", "context"),
+        ("strides", "context"),
+        ("commute", "context"),
+    ]
+    assert [label.display_order for label in labels] == list(range(1, 16))
+
+
+def test_replace_activity_labels_replaces_the_whole_set(catalogue_engine: Engine) -> None:
+    insert(catalogue_engine, make_activity())
+    set_labels(catalogue_engine, "1", ["easy", "long"])
+
+    set_labels(catalogue_engine, "1", ["long", "race"])  # easy removed, race added
+
+    assert labels_of(catalogue_engine, "1") == ["long", "race"]
+
+
+def test_labels_by_activity_is_in_display_order_and_omits_runs_without_label(
+    catalogue_engine: Engine,
+) -> None:
+    insert(catalogue_engine, make_activity(), external_id="1", sha256="a")
+    insert(catalogue_engine, make_activity(device_serial=456), external_id="2", sha256="b")
+    set_labels(catalogue_engine, "1", ["treadmill", "easy"])
+
+    with Session(catalogue_engine) as session:
+        ids = list(session.scalars(select(ActivityRow.id).order_by(ActivityRow.external_id)))
+        result = repositories.labels_by_activity(session, ids)
+
+        assert list(result) == [ids[0]]  # run 2 has no label: absent
+        assert [label.code for label in result[ids[0]]] == ["easy", "treadmill"]
+
+
+def test_a_label_missing_from_the_catalogue_is_refused(catalogue_engine: Engine) -> None:
+    insert(catalogue_engine, make_activity())
+
+    with pytest.raises(IntegrityError):
+        set_labels(catalogue_engine, "1", ["unknown"])
+
+
+@pytest.mark.parametrize(
+    ("labels", "unlabelled", "expected"),
+    [
+        ([], False, ["a", "b", "c"]),  # no filter: every run
+        (["easy"], False, ["a"]),
+        (["easy", "race"], False, ["a", "b"]),  # "or": one of the labels is enough
+        ([], True, ["c"]),
+        (["easy"], True, ["a", "c"]),
+        (["tempo"], False, []),
+    ],
+)
+def test_label_filter_keeps_runs_with_one_of_the_labels_or_without_any(
+    catalogue_engine: Engine, labels: list[str], unlabelled: bool, expected: list[str]
+) -> None:
+    insert(catalogue_engine, make_activity(device_serial=1), external_id="a", sha256="a")
+    insert(catalogue_engine, make_activity(device_serial=2), external_id="b", sha256="b")
+    insert(catalogue_engine, make_activity(device_serial=3), external_id="c", sha256="c")
+    set_labels(catalogue_engine, "a", ["easy", "long"])
+    set_labels(catalogue_engine, "b", ["race"])
+
+    assert filtered(catalogue_engine, labels, unlabelled) == expected
+
+
+def test_a_run_with_several_matching_labels_is_listed_once(catalogue_engine: Engine) -> None:
+    insert(catalogue_engine, make_activity())
+    set_labels(catalogue_engine, "1", ["easy", "long"])
+
+    assert filtered(catalogue_engine, ["easy", "long"], False) == ["1"]
+
+
+def test_delete_all_activities_keeps_the_labels(catalogue_engine: Engine) -> None:
+    insert(catalogue_engine, make_activity())
+    set_labels(catalogue_engine, "1", ["easy"])
+
+    with Session(catalogue_engine) as session, session.begin():
+        repositories.delete_all_activities(session)
+
+    with Session(catalogue_engine) as session:
+        assert session.scalar(select(func.count()).select_from(ActivityAnnotationRow)) == 1

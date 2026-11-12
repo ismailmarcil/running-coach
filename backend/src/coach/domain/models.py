@@ -1,4 +1,4 @@
-"""Domain objects extracted from a FIT file.
+"""Domain objects: what a FIT file holds, and the label families (F10).
 
 Pure data with no dependency: SI units (m, s, m/s, bpm), instants in aware UTC.
 Values are the summaries computed by the watch, never recomputed from the points.
@@ -6,6 +6,19 @@ Values are the summaries computed by the watch, never recomputed from the points
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from enum import StrEnum
+
+
+class LabelFamily(StrEnum):
+    """Family of a run label (science.md §4). Fixed in the code: the analysis depends on it.
+
+    The labels themselves (the catalogue) are in the database and may grow; each belongs
+    to exactly one family. The values are those stored in labels.family.
+    """
+
+    AEROBIC = "aerobic"  # no heart-rate ceiling check
+    NON_AEROBIC = "non_aerobic"  # the run is excluded from the analysis
+    CONTEXT = "context"  # no effect on eligibility
 
 
 @dataclass(frozen=True)

@@ -4,12 +4,19 @@ Functions receive a Session and never commit: the caller decides where a transac
 starts and ends (one transaction per activity in `coach process`).
 """
 
+from collections.abc import Collection
 from datetime import date
 
-from sqlalchemy import and_, delete, exists, or_, select
+from sqlalchemy import ColumnElement, Exists, and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from coach.db.tables import ActivityRow, LapRow, UserProfileRow
+from coach.db.tables import (
+    ActivityAnnotationRow,
+    ActivityRow,
+    LabelRow,
+    LapRow,
+    UserProfileRow,
+)
 from coach.domain.models import ParsedActivity
 
 
@@ -108,18 +115,33 @@ def delete_all_activities(session: Session) -> int:
 
 
 def list_activities_between(
-    session: Session, date_from: date, date_to: date, with_laps: bool = False
+    session: Session,
+    date_from: date,
+    date_to: date,
+    with_laps: bool = False,
+    labels: Collection[str] = (),
+    unlabelled: bool = False,
 ) -> list[ActivityRow]:
     """Activities whose local date is in [date_from, date_to] (both included), newest first.
 
     By default laps are not loaded: a list only needs the activity totals. with_laps=True
     loads the laps of all the activities in one more query (the EF series needs them).
+
+    Label filter (F10), "or" logic: an activity is kept if it carries at least one of
+    `labels`, or if `unlabelled` is true and it carries none. Neither: every activity.
     """
     query = (
         select(ActivityRow)
         .where(ActivityRow.local_date.between(date_from, date_to))
         .order_by(ActivityRow.start_time_utc.desc())
     )
+    conditions: list[ColumnElement[bool]] = []
+    if labels:
+        conditions.append(_has_annotation(ActivityAnnotationRow.label.in_(labels)))
+    if unlabelled:
+        conditions.append(~_has_annotation())
+    if conditions:
+        query = query.where(or_(*conditions))
     if with_laps:
         query = query.options(selectinload(ActivityRow.laps))
     return list(session.scalars(query))
@@ -158,3 +180,63 @@ def latest_watch_hr_max(session: Session) -> tuple[int, date] | None:
     )
     row = session.execute(query).first()
     return None if row is None else (row.watch_hr_max, row.local_date)
+
+
+def list_labels(session: Session) -> list[LabelRow]:
+    """The label catalogue, in display order."""
+    return list(session.scalars(select(LabelRow).order_by(LabelRow.display_order)))
+
+
+def labels_by_activity(
+    session: Session, activity_ids: Collection[int]
+) -> dict[int, list[LabelRow]]:
+    """Labels set on each of the given activities, in display order.
+
+    One query for any number of activities (the EF series analyses many runs).
+    An activity without any label is absent from the result.
+    """
+    query = (
+        select(ActivityRow.id, LabelRow)
+        .select_from(ActivityRow)
+        .join(
+            ActivityAnnotationRow,
+            and_(
+                ActivityAnnotationRow.source == ActivityRow.source,
+                ActivityAnnotationRow.external_id == ActivityRow.external_id,
+            ),
+        )
+        .join(LabelRow, LabelRow.code == ActivityAnnotationRow.label)
+        .where(ActivityRow.id.in_(activity_ids))
+        .order_by(LabelRow.display_order)
+    )
+    result: dict[int, list[LabelRow]] = {}
+    for activity_id, label in session.execute(query):
+        result.setdefault(activity_id, []).append(label)
+    return result
+
+
+def replace_activity_labels(
+    session: Session, source: str, external_id: str, codes: Collection[str]
+) -> None:
+    """Replace every label of a run by `codes` (distinct codes of the catalogue).
+
+    Keyed by (source, external_id), never by id: the labels survive a rebuild.
+    """
+    session.execute(
+        delete(ActivityAnnotationRow).where(
+            ActivityAnnotationRow.source == source,
+            ActivityAnnotationRow.external_id == external_id,
+        )
+    )
+    session.add_all(
+        ActivityAnnotationRow(source=source, external_id=external_id, label=code) for code in codes
+    )
+
+
+def _has_annotation(*criteria: ColumnElement[bool]) -> Exists:
+    """EXISTS an annotation of the activity of the outer query (matching `criteria`)."""
+    return exists().where(
+        ActivityAnnotationRow.source == ActivityRow.source,
+        ActivityAnnotationRow.external_id == ActivityRow.external_id,
+        *criteria,
+    )

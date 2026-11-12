@@ -3,7 +3,8 @@
 Two kinds of tests:
 - the pure helpers (title, pace, local time), without database;
 - the services, on an in-memory database filled by `process` from the real fixtures,
-  checked against the values shown by Garmin Connect.
+  checked against the values shown by Garmin Connect. The database is built by the
+  migrations, so the label catalogue (F10) is there.
 """
 
 import json
@@ -22,8 +23,9 @@ from coach.analytics.activities import (
     get_activity_detail,
     list_activity_cards,
 )
-from coach.db.engine import make_engine
-from coach.db.tables import ActivityRow, Base
+from coach.analytics.labels import set_activity_labels
+from coach.db.engine import make_engine, upgrade_schema
+from coach.db.tables import ActivityRow
 from coach.ingestion.process import process
 from coach.storage.raw_store import RawStore
 
@@ -48,7 +50,7 @@ def engine(tmp_path: Path) -> Engine:
     (json_dir / f"{RABAT}.json").write_text(json.dumps({"activityName": "Rabat Course à pied"}))
 
     engine = make_engine(Path(":memory:"))
-    Base.metadata.create_all(engine)
+    upgrade_schema(engine)
     process(RawStore(raw_root), engine)
     return engine
 
@@ -196,3 +198,48 @@ def test_running_totals_end_at_the_run_totals(engine: Engine) -> None:
 def test_unknown_id_gives_none(engine: Engine) -> None:
     with Session(engine) as session:
         assert get_activity_detail(session, 999) is None
+
+
+# ---- labels (F10) ----
+
+WHOLE_PERIOD = (date(2025, 12, 1), date(2026, 12, 31))  # the 3 fixtures
+
+
+def label(engine: Engine, external_id: str, codes: list[str]) -> None:
+    with Session(engine) as session, session.begin():
+        set_activity_labels(session, id_of(engine, external_id), codes)
+
+
+def filtered_ids(engine: Engine, labels: list[str], unlabelled: bool) -> list[int]:
+    with Session(engine) as session:
+        cards = list_activity_cards(session, *WHOLE_PERIOD, labels=labels, unlabelled=unlabelled)
+        return sorted(card.id for card in cards)
+
+
+def test_detail_gives_the_labels_in_display_order(engine: Engine) -> None:
+    label(engine, PARIS, ["treadmill", "easy"])
+
+    with Session(engine) as session:
+        detail = get_activity_detail(session, id_of(engine, PARIS))
+
+    assert detail is not None
+    assert detail.labels == ["easy", "treadmill"]
+
+
+def test_detail_without_label_gives_an_empty_list(engine: Engine) -> None:
+    with Session(engine) as session:
+        detail = get_activity_detail(session, id_of(engine, PARIS))
+
+    assert detail is not None
+    assert detail.labels == []
+
+
+def test_cards_are_filtered_by_label_with_or_logic(engine: Engine) -> None:
+    label(engine, RABAT, ["easy"])
+    label(engine, MOROCCO, ["race"])
+    rabat, morocco, paris = (id_of(engine, run) for run in (RABAT, MOROCCO, PARIS))
+
+    assert filtered_ids(engine, [], False) == sorted([rabat, morocco, paris])
+    assert filtered_ids(engine, ["easy", "race"], False) == sorted([rabat, morocco])
+    assert filtered_ids(engine, ["easy"], True) == sorted([rabat, paris])
+    assert filtered_ids(engine, [], True) == [paris]

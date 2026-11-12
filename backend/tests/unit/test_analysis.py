@@ -15,10 +15,11 @@ from sqlalchemy.orm import Session
 from coach.analytics import profile
 from coach.analytics.analysis import get_activity_analysis, get_ef_series
 from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.labels import set_activity_labels
 from coach.analytics.models import ActivityAnalysis, EfSeries
 from coach.analytics.parameters import DEFAULT_PARAMETERS
-from coach.db.engine import make_engine
-from coach.db.tables import ActivityRow, Base, LapRow
+from coach.db.engine import make_engine, upgrade_schema
+from coach.db.tables import ActivityRow, LapRow
 
 PARAMS = DEFAULT_PARAMETERS
 EASY = 1000 / 360  # 6:00 /km, in m/s
@@ -32,7 +33,7 @@ TO = date(2026, 10, 31)
 @pytest.fixture
 def engine() -> Engine:
     engine = make_engine(Path(":memory:"))
-    Base.metadata.create_all(engine)
+    upgrade_schema(engine)  # built by the migrations: the label catalogue (F10) is there
     return engine
 
 
@@ -202,3 +203,47 @@ def test_the_trend_uses_the_runs_just_before_the_period_without_counting_them(
     assert result.eligible_count == 5
     assert result.points[0].ef == pytest.approx(ef_at(150))
     assert result.points[0].trend_ef == pytest.approx((ef_at(125) + ef_at(150)) / 2)
+
+
+# --- Labels (F10) ---------------------------------------------------------------------------
+
+
+def label(engine: Engine, run_id: int, codes: list[str]) -> None:
+    with Session(engine) as session, session.begin():
+        set_activity_labels(session, run_id, codes)
+
+
+def test_an_intervals_run_is_excluded_by_its_label(engine: Engine) -> None:
+    run_id = add_run(engine, FROM)  # steady and aerobic: analysable without its label
+    label(engine, run_id, ["intervals"])
+
+    result = analysis_of(engine, run_id)
+
+    assert result is not None
+    assert not result.analysable
+    assert result.reasons == [Reason.EXCLUDED_BY_LABEL]
+    assert result.ef is None
+
+
+def test_an_easy_run_above_the_ceiling_is_analysed(engine: Engine) -> None:
+    unlabelled = add_run(engine, FROM, hr=170)  # ceiling 160: no usable lap
+    easy = add_run(engine, FROM + timedelta(days=1), hr=170)
+    label(engine, easy, ["easy"])
+
+    without_label = analysis_of(engine, unlabelled)
+    with_label = analysis_of(engine, easy)
+
+    assert without_label is not None and not without_label.analysable
+    assert with_label is not None
+    assert with_label.analysable
+    assert with_label.ef == pytest.approx(ef_at(170))
+
+
+def test_the_series_leaves_out_a_run_excluded_by_its_label(engine: Engine) -> None:
+    kept = add_run(engine, FROM)
+    excluded = add_run(engine, FROM + timedelta(days=1))
+    label(engine, excluded, ["race"])
+
+    result = series(engine)
+
+    assert [point.activity_id for point in result.points] == [kept]

@@ -14,7 +14,7 @@ from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from coach.db import repositories
-from coach.db.engine import make_engine
+from coach.db.engine import make_engine, upgrade_schema
 from coach.db.tables import ActivityRow, Base, LapRow
 from coach.ingestion import process as process_module
 from coach.ingestion.process import process
@@ -147,6 +147,31 @@ def test_rebuild_keeps_the_entered_hr_max(raw_root: Path) -> None:
 
     with Session(engine) as session:
         assert repositories.get_entered_hr_max(session) == 182
+
+
+def test_rebuild_keeps_the_labels_even_when_the_ids_change(raw_root: Path) -> None:
+    """Spec (F10): labels survive `coach process --rebuild`, linked by (source, external_id)."""
+    engine = make_engine(Path(":memory:"))
+    upgrade_schema(engine)  # the label catalogue comes from the migrations
+    process(RawStore(raw_root), engine)
+    labelled = "24725700236"
+    with Session(engine) as session, session.begin():
+        old_id = session.scalars(
+            select(ActivityRow.id).where(ActivityRow.external_id == labelled)
+        ).one()
+        repositories.replace_activity_labels(session, "garmin", labelled, ["easy"])
+    # One run fewer in the raw zone: the runs processed after it get other ids.
+    (raw_root / "garmin" / "fit" / "21405677361.fit").unlink()
+
+    process(RawStore(raw_root), engine, rebuild=True)
+
+    with Session(engine) as session:
+        new_id = session.scalars(
+            select(ActivityRow.id).where(ActivityRow.external_id == labelled)
+        ).one()
+        labels = repositories.labels_by_activity(session, [new_id])[new_id]
+    assert new_id != old_id  # otherwise the test would not prove anything
+    assert [label.code for label in labels] == ["easy"]
 
 
 def test_same_run_under_two_identities_is_stored_once(raw_root: Path) -> None:

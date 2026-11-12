@@ -1,7 +1,8 @@
 """SQLite tables (SQLAlchemy ORM): the shape of what `coach process` stores.
 
 The activities and laps tables are a derived view of data/raw/: rebuilt at any time.
-user_profile holds user data: it survives a rebuild.
+user_profile and activity_annotations hold user data, labels the label catalogue:
+they survive a rebuild.
 Each class is a table, each attribute a column, each instance a row.
 """
 
@@ -112,3 +113,28 @@ class UserProfileRow(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     hr_max: Mapped[int | None]  # bpm; None = not entered (the watch value of each run applies)
+
+
+class LabelRow(Base):
+    """One label of the catalogue (F10, science.md §4). Filled by migration 0004."""
+
+    __tablename__ = "labels"
+
+    code: Mapped[str] = mapped_column(primary_key=True)  # "easy", "intervals"...
+    family: Mapped[str]  # a LabelFamily value, converted when read
+    display_order: Mapped[int]  # order in the menus and in the labels of a run
+
+
+class ActivityAnnotationRow(Base):
+    """One label set on one run (F10). User data: never emptied by a rebuild.
+
+    Linked to activities by (source, external_id), never by id: ids change after a
+    rebuild. No foreign key to activities, which are deleted and recreated by a rebuild.
+    """
+
+    __tablename__ = "activity_annotations"
+
+    # The three columns together are the primary key: a label is set at most once per run.
+    source: Mapped[str] = mapped_column(primary_key=True)
+    external_id: Mapped[str] = mapped_column(primary_key=True)
+    label: Mapped[str] = mapped_column(ForeignKey("labels.code"), primary_key=True)

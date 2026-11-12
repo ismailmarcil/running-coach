@@ -3,6 +3,7 @@
 Shared by the API and, later, the coach. The caller provides the Session.
 """
 
+from collections.abc import Collection
 from datetime import date, datetime, timedelta
 
 from sqlalchemy.orm import Session
@@ -20,9 +21,21 @@ from coach.db.tables import ActivityRow, LapRow
 DEFAULT_WEEK_COUNT = 12  # /api/weeks without dates: about 3 months
 
 
-def list_activity_cards(session: Session, date_from: date, date_to: date) -> list[ActivityCard]:
-    """Cards of the runs whose local date is in [date_from, date_to], newest first."""
-    rows = repositories.list_activities_between(session, date_from, date_to)
+def list_activity_cards(
+    session: Session,
+    date_from: date,
+    date_to: date,
+    labels: Collection[str] = (),
+    unlabelled: bool = False,
+) -> list[ActivityCard]:
+    """Cards of the runs whose local date is in [date_from, date_to], newest first.
+
+    Label filter (F10), "or" logic: runs with at least one of `labels`, or without any
+    label if `unlabelled`. Neither: every run.
+    """
+    rows = repositories.list_activities_between(
+        session, date_from, date_to, labels=labels, unlabelled=unlabelled
+    )
     return [_to_card(row) for row in rows]
 
 
@@ -41,7 +54,10 @@ def get_activity_detail(session: Session, activity_id: int) -> ActivityDetail | 
         laps.append(_to_lap_summary(lap, utc_offset, start_distance_m, start_duration_s))
         start_distance_m += lap.distance_m
         start_duration_s += lap.timer_time_s
-    return ActivityDetail(card=_to_card(row), laps=laps)
+    label_rows = repositories.labels_by_activity(session, [row.id]).get(row.id, [])
+    return ActivityDetail(
+        card=_to_card(row), laps=laps, labels=[label.code for label in label_rows]
+    )
 
 
 def default_week_period(today: date) -> tuple[date, date]:
@@ -49,15 +65,27 @@ def default_week_period(today: date) -> tuple[date, date]:
     return _monday(today) - timedelta(weeks=DEFAULT_WEEK_COUNT - 1), today
 
 
-def list_week_summaries(session: Session, date_from: date, date_to: date, today: date) -> WeekList:
+def list_week_summaries(
+    session: Session,
+    date_from: date,
+    date_to: date,
+    today: date,
+    labels: Collection[str] = (),
+    unlabelled: bool = False,
+) -> WeekList:
     """Every ISO week touched by [date_from, date_to], whole weeks, newest first, no gap.
 
     `today` is a parameter (not `date.today()`) so the current week can be tested.
+    Label filter as in list_activity_cards: the totals only count the filtered runs.
     """
     first_monday = _monday(date_from)
     last_monday = _monday(date_to)
     rows = repositories.list_activities_between(
-        session, first_monday, last_monday + timedelta(days=6)
+        session,
+        first_monday,
+        last_monday + timedelta(days=6),
+        labels=labels,
+        unlabelled=unlabelled,
     )
     # Group on the keys stored by `coach process`; rows come newest first, so each
     # week's list stays newest first.

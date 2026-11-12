@@ -67,15 +67,19 @@ HRmax is a property of the **runner**, not of each run.
 
 ## 4. Run labels
 
-A run can carry **several labels** (initial list of 10–15). Each label belongs to one family:
+A run can carry **several labels**, chosen by the user. The list (the *catalogue*) is stored in the database and can grow; each label belongs to exactly one of three **families**, which are fixed in the code because the analysis depends on them:
 
-| Family | Examples | Effect |
+| Family | Labels (v1 catalogue) | Effect on the analysis |
 |---|---|---|
-| Aerobic | easy, recovery, long | The run is assumed aerobic: no heart-rate ceiling check |
-| Non-aerobic | tempo, threshold, intervals, fartlek, hills, race | The run is excluded (reason `excluded_by_label`) |
-| Context | trail, treadmill, group | No effect on eligibility; some add a flag (treadmill) |
+| Aerobic | `easy` (easy run), `recovery` (very easy run, the day after a hard session), `long` (long run) | The run is assumed aerobic: no heart-rate ceiling check |
+| Non-aerobic | `tempo` (continuous, "comfortably hard" effort near threshold, often 20–40 min), `intervals`, `hills` (hill repeats), `fartlek`, `progression` (pace increasing from start to finish), `race_pace` (specific race pace), `race` | The run is excluded (reason `excluded_by_label`) |
+| Context | `trail`, `track`, `treadmill`, `strides` (easy run with a few 15–20 s accelerations), `commute` | No effect on eligibility; `treadmill` adds the flag `treadmill` |
 
 **Priority: a non-aerobic label always wins.** A run labelled *long* + *race* is excluded. A run with neither an aerobic nor a non-aerobic label goes through all the checks.
+
+"Aerobic" is a family, not a label: `easy`, `recovery` and `long` already say it.
+
+At lap granularity, labels are the only reliable way to exclude an interval session recorded with automatic 1 km laps (§5).
 
 ## 5. Finding the analysable portion
 

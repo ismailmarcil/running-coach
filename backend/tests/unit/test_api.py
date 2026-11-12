@@ -258,3 +258,89 @@ def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
 )
 def test_ef_series_with_invalid_dates_gives_422(client: TestClient, params: dict[str, str]) -> None:
     assert client.get("/api/analysis/ef", params=params).status_code == 422
+
+
+# --- Labels (F10) ---------------------------------------------------------------------------
+
+WHOLE_PERIOD = {"from": "2025-12-01", "to": "2026-12-31"}  # the 3 fixtures
+
+
+def card_id(client: TestClient, day: str) -> int:
+    (card,) = client.get("/api/activities", params={"from": day, "to": day}).json()
+    return card["id"]
+
+
+def test_labels_returns_the_catalogue(client: TestClient) -> None:
+    response = client.get("/api/labels")
+
+    assert response.status_code == 200
+    labels = response.json()
+    assert len(labels) == 15
+    assert labels[0] == {"code": "easy", "family": "aerobic", "display_order": 1}
+
+
+def test_put_labels_replaces_the_set_and_the_detail_shows_it(client: TestClient) -> None:
+    activity_id = card_id(client, "2026-05-25")
+    assert client.get(f"/api/activities/{activity_id}").json()["labels"] == []
+
+    first = client.put(f"/api/activities/{activity_id}/labels", json={"labels": ["long", "easy"]})
+    second = client.put(f"/api/activities/{activity_id}/labels", json={"labels": ["race"]})
+
+    assert first.status_code == 200
+    assert first.json() == {"labels": ["easy", "long"]}
+    assert second.json() == {"labels": ["race"]}
+    assert client.get(f"/api/activities/{activity_id}").json()["labels"] == ["race"]
+
+
+def test_put_labels_of_an_unknown_id_gives_404(client: TestClient) -> None:
+    response = client.put("/api/activities/999999/labels", json={"labels": ["easy"]})
+
+    assert response.status_code == 404
+
+
+def test_put_an_unknown_label_gives_422_and_changes_nothing(client: TestClient) -> None:
+    activity_id = card_id(client, "2026-05-25")
+    client.put(f"/api/activities/{activity_id}/labels", json={"labels": ["easy"]})
+
+    response = client.put(f"/api/activities/{activity_id}/labels", json={"labels": ["nope"]})
+
+    assert response.status_code == 422
+    assert client.get(f"/api/activities/{activity_id}").json()["labels"] == ["easy"]
+
+
+def test_put_without_a_labels_list_gives_422(client: TestClient) -> None:
+    activity_id = card_id(client, "2026-05-25")
+
+    response = client.put(f"/api/activities/{activity_id}/labels", json={"label": "easy"})
+
+    assert response.status_code == 422
+
+
+def test_activities_are_filtered_by_repeated_labels_or_unlabelled(client: TestClient) -> None:
+    morocco = card_id(client, "2026-05-25")
+    paris = card_id(client, "2026-10-14")
+    client.put(f"/api/activities/{morocco}/labels", json={"labels": ["easy"]})
+    client.put(f"/api/activities/{paris}/labels", json={"labels": ["race"]})
+
+    def ids(**filters: object) -> list[int]:
+        cards = client.get("/api/activities", params={**WHOLE_PERIOD, **filters}).json()
+        return sorted(card["id"] for card in cards)
+
+    assert len(ids()) == 3
+    assert ids(labels="easy") == [morocco]
+    assert ids(labels=["easy", "race"]) == sorted([morocco, paris])  # ?labels=easy&labels=race
+    assert len(ids(unlabelled="true")) == 1  # the Rabat run
+    assert len(ids(labels="easy", unlabelled="true")) == 2
+
+
+def test_weeks_totals_only_count_the_filtered_runs(client: TestClient) -> None:
+    paris = card_id(client, "2026-10-14")
+    client.put(f"/api/activities/{paris}/labels", json={"labels": ["easy"]})
+    week = {"from": "2026-10-14", "to": "2026-10-14"}
+
+    (with_easy,) = client.get("/api/weeks", params={**week, "labels": "easy"}).json()["weeks"]
+    (with_race,) = client.get("/api/weeks", params={**week, "labels": "race"}).json()["weeks"]
+
+    assert with_easy["run_count"] == 1
+    assert with_easy["distance_m"] > 0
+    assert (with_race["run_count"], with_race["distance_m"], with_race["activities"]) == (0, 0, [])

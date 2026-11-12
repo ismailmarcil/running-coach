@@ -19,8 +19,7 @@ from coach.analytics.activities import (
 )
 from coach.analytics.models import WeekSummary
 from coach.db import repositories
-from coach.db.engine import make_engine
-from coach.db.tables import Base
+from coach.db.engine import make_engine, upgrade_schema
 from coach.domain.models import ParsedActivity
 
 TODAY = date(2026, 10, 28)  # Wednesday of ISO week 44 (Monday 26/10)
@@ -29,7 +28,7 @@ TODAY = date(2026, 10, 28)  # Wednesday of ISO week 44 (Monday 26/10)
 @pytest.fixture
 def engine() -> Engine:
     engine = make_engine(Path(":memory:"))
-    Base.metadata.create_all(engine)
+    upgrade_schema(engine)  # built by the migrations: the label catalogue (F10) is there
     return engine
 
 
@@ -63,9 +62,17 @@ def add_run(
         repositories.insert_activity(session, "garmin", external_id, external_id, None, activity)
 
 
-def weeks_between(engine: Engine, date_from: date, date_to: date) -> list[WeekSummary]:
+def weeks_between(
+    engine: Engine,
+    date_from: date,
+    date_to: date,
+    labels: list[str] | None = None,
+    unlabelled: bool = False,
+) -> list[WeekSummary]:
     with Session(engine) as session:
-        return list_week_summaries(session, date_from, date_to, TODAY).weeks
+        return list_week_summaries(
+            session, date_from, date_to, TODAY, labels=labels or [], unlabelled=unlabelled
+        ).weeks
 
 
 def week_starting(weeks: list[WeekSummary], monday: date) -> WeekSummary:
@@ -175,3 +182,37 @@ def test_default_period_covers_12_weeks_with_the_current_one(engine: Engine) -> 
     assert (date_from, date_to) == (date(2026, 8, 10), TODAY)  # a Monday, 11 weeks back
     assert len(weeks) == DEFAULT_WEEK_COUNT == 12
     assert weeks[0].week_start == date(2026, 10, 26)
+
+
+# ---- label filter (F10) ----
+
+
+def set_labels(engine: Engine, external_id: str, codes: list[str]) -> None:
+    with Session(engine) as session, session.begin():
+        repositories.replace_activity_labels(session, "garmin", external_id, codes)
+
+
+def test_weekly_totals_only_count_the_filtered_runs(engine: Engine) -> None:
+    add_run(engine, "long", datetime(2026, 10, 13, 18, 0), distance_m=20000.0, timer_time_s=7200)
+    add_run(engine, "plain", datetime(2026, 10, 15, 18, 0), distance_m=5000.0, timer_time_s=1800)
+    set_labels(engine, "long", ["long"])
+
+    (labelled,) = weeks_between(engine, date(2026, 10, 12), date(2026, 10, 18), labels=["long"])
+    (unlabelled,) = weeks_between(engine, date(2026, 10, 12), date(2026, 10, 18), unlabelled=True)
+
+    assert (labelled.run_count, labelled.distance_m, labelled.duration_s) == (1, 20000.0, 7200)
+    assert [card.distance_m for card in labelled.activities] == [20000.0]
+    assert (unlabelled.run_count, unlabelled.distance_m, unlabelled.duration_s) == (
+        1,
+        5000.0,
+        1800,
+    )
+
+
+def test_a_week_without_any_filtered_run_is_present_with_zeros(engine: Engine) -> None:
+    add_run(engine, "plain", datetime(2026, 10, 13, 18, 0))
+
+    (week,) = weeks_between(engine, date(2026, 10, 12), date(2026, 10, 18), labels=["race"])
+
+    assert (week.run_count, week.distance_m, week.duration_s) == (0, 0.0, 0.0)
+    assert week.activities == []

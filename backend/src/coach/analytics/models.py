@@ -9,6 +9,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict
 
 from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.domain.models import LabelFamily
 
 
 class ActivityCard(BaseModel):
@@ -54,6 +55,7 @@ class ActivityDetail(BaseModel):
 
     card: ActivityCard
     laps: list[LapSummary]
+    labels: list[str]  # codes of the labels set by the user (F10), in display order
 
 
 class WeekSummary(BaseModel):
@@ -77,6 +79,24 @@ class WeekList(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     weeks: list[WeekSummary]  # newest first, no gap
+
+
+class Label(BaseModel):
+    """One label of the catalogue (F10, science.md §4). The front end translates the code."""
+
+    model_config = ConfigDict(frozen=True)
+
+    code: str  # "easy", "intervals"...
+    family: LabelFamily  # aerobic, non_aerobic or context: its effect on the analysis
+    display_order: int  # order in the menus, families grouped
+
+
+class ActivityLabels(BaseModel):
+    """The labels of one run: body of PUT /api/activities/{id}/labels, and its response."""
+
+    model_config = ConfigDict(frozen=True)
+
+    labels: list[str]  # label codes; the PUT replaces the whole set
 
 
 class HrMaxProfile(BaseModel):

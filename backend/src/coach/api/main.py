@@ -1,6 +1,7 @@
 """HTTP API (FastAPI): composes the analytics services and returns their results as JSON.
 
-No business logic here: parse the request, call `analytics/`, map "not found" to 404.
+No business logic here: parse the request, call `analytics/`, map "not found" to 404
+and "invalid" to 422. A route that writes commits the transaction (services never do).
 """
 
 from collections.abc import Iterator
@@ -18,11 +19,14 @@ from coach.analytics.activities import (
     list_week_summaries,
 )
 from coach.analytics.analysis import get_activity_analysis, get_ef_series
+from coach.analytics.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.analytics.models import (
     ActivityAnalysis,
     ActivityCard,
     ActivityDetail,
+    ActivityLabels,
     EfSeries,
+    Label,
     WeekList,
 )
 from coach.analytics.parameters import DEFAULT_PARAMETERS
@@ -46,6 +50,10 @@ def get_session(request: Request) -> Iterator[Session]:
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
+# Label filter (F10) of /activities and /weeks: `?labels=easy&labels=long&unlabelled=true`.
+# A list query parameter needs an explicit Query(); None stands for "no label asked".
+LabelsQuery = Annotated[list[str] | None, Query()]
+
 
 @router.get("/activities")
 def list_activities(
@@ -53,11 +61,16 @@ def list_activities(
     # `from` is a Python keyword: the parameter gets another name, the URL keeps `from`.
     date_from: Annotated[date, Query(alias="from")],
     date_to: Annotated[date, Query(alias="to")],
+    labels: LabelsQuery = None,
+    unlabelled: bool = False,
 ) -> list[ActivityCard]:
-    """Cards of the runs between two local dates (both included), newest first."""
+    """Cards of the runs between two local dates (both included), newest first.
+
+    Label filter, "or" logic: runs with one of `labels`, or without any if `unlabelled`.
+    """
     if date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
-    return list_activity_cards(session, date_from, date_to)
+    return list_activity_cards(session, date_from, date_to, labels or (), unlabelled)
 
 
 @router.get("/activities/{activity_id}")
@@ -67,6 +80,27 @@ def get_activity(activity_id: int, session: SessionDep) -> ActivityDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return detail
+
+
+@router.put("/activities/{activity_id}/labels")
+def put_activity_labels(
+    activity_id: int, body: ActivityLabels, session: SessionDep
+) -> ActivityLabels:
+    """Replace every label of a run (F10); returns the labels now set, in display order."""
+    try:
+        saved = set_activity_labels(session, activity_id, body.labels)
+    except UnknownLabelError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    session.commit()
+    return saved
+
+
+@router.get("/labels")
+def get_labels(session: SessionDep) -> list[Label]:
+    """The label catalogue (F10), in display order."""
+    return list_labels(session)
 
 
 @router.get("/activities/{activity_id}/analysis")
@@ -95,14 +129,17 @@ def list_weeks(
     session: SessionDep,
     date_from: Annotated[date | None, Query(alias="from")] = None,
     date_to: Annotated[date | None, Query(alias="to")] = None,
+    labels: LabelsQuery = None,
+    unlabelled: bool = False,
 ) -> WeekList:
     """Weekly totals with their runs, whole ISO weeks, newest first.
 
     Without dates: the last 12 weeks. Only `to`: the 12 weeks ending with it.
+    Label filter as in /activities: the totals only count the filtered runs.
     """
     today = date.today()  # the machine's local date: the app runs where the user is
     date_to = date_to or today
     date_from = date_from or default_week_period(date_to)[0]
     if date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
-    return list_week_summaries(session, date_from, date_to, today)
+    return list_week_summaries(session, date_from, date_to, today, labels or (), unlabelled)

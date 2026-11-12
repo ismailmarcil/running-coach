@@ -14,6 +14,7 @@ from coach.analytics.ef import (
     Flag,
     Reason,
     Reliability,
+    RunLabel,
     Segment,
     analyse_run,
     choose_hr_max,
@@ -27,7 +28,7 @@ from coach.analytics.ef import (
     split_halves,
 )
 from coach.analytics.parameters import DEFAULT_PARAMETERS
-from coach.domain.models import Lap
+from coach.domain.models import LabelFamily, Lap
 
 PARAMS = DEFAULT_PARAMETERS
 T0 = datetime(2026, 11, 1, 7, 0, tzinfo=UTC)
@@ -35,6 +36,13 @@ HR_MAX = 200  # aerobic ceiling: 150 bpm
 EASY = 1000 / 360  # 6:00 /km, in m/s
 WARM_UP = 1000 / 540  # 9:00 /km
 FAST = 1000 / 240  # 4:00 /km
+
+# Labels as the catalogue gives them (science.md §4).
+EASY_LABEL = RunLabel("easy", LabelFamily.AEROBIC)
+LONG_LABEL = RunLabel("long", LabelFamily.AEROBIC)
+RACE_LABEL = RunLabel("race", LabelFamily.NON_AEROBIC)
+TRAIL_LABEL = RunLabel("trail", LabelFamily.CONTEXT)
+TREADMILL_LABEL = RunLabel("treadmill", LabelFamily.CONTEXT)
 
 
 def make_run(laps: list[tuple[float, float | None, float | None]]) -> list[Segment]:
@@ -297,25 +305,57 @@ def test_climbing_in_one_half_only_gives_uneven_terrain() -> None:
 
 
 def test_a_non_aerobic_label_wins_over_an_aerobic_one() -> None:
-    result = analyse_run(steady_run(5), HR_MAX, None, PARAMS, labels=frozenset({"long", "race"}))
+    labels = frozenset({LONG_LABEL, RACE_LABEL})
+
+    result = analyse_run(steady_run(5), HR_MAX, None, PARAMS, labels=labels)
 
     assert result.reasons == (Reason.EXCLUDED_BY_LABEL,)
 
 
 def test_an_aerobic_label_skips_the_ceiling_check() -> None:
-    result = analyse_run(steady_run(5, hr=165), HR_MAX, None, PARAMS, labels=frozenset({"easy"}))
+    labels = frozenset({EASY_LABEL})
+
+    result = analyse_run(steady_run(5, hr=165), HR_MAX, None, PARAMS, labels=labels)
 
     assert result.analysable
 
 
+def test_a_label_counts_by_its_family_not_by_its_code() -> None:
+    # A label added to the catalogue later: its family decides, whatever its code.
+    labels = frozenset({RunLabel("new_hard_session", LabelFamily.NON_AEROBIC)})
+
+    result = analyse_run(steady_run(5), HR_MAX, None, PARAMS, labels=labels)
+
+    assert result.reasons == (Reason.EXCLUDED_BY_LABEL,)
+
+
+def test_a_context_label_changes_nothing() -> None:
+    labels = frozenset({TRAIL_LABEL})
+
+    result = analyse_run(steady_run(5, hr=165), HR_MAX, None, PARAMS, labels=labels)
+
+    assert not result.analysable  # the ceiling is still checked
+    assert result.reasons == (Reason.NO_STEADY_PORTION,)
+
+
 def test_with_an_aerobic_label_an_unknown_hr_max_is_not_flagged() -> None:
-    result = analyse_run(steady_run(5), None, None, PARAMS, labels=frozenset({"easy"}))
+    labels = frozenset({EASY_LABEL})
+
+    result = analyse_run(steady_run(5), None, None, PARAMS, labels=labels)
 
     assert result.flags == ()
 
 
 def test_a_treadmill_run_is_flagged() -> None:
     result = analyse_run(steady_run(5), HR_MAX, "treadmill", PARAMS)
+
+    assert result.flags == (Flag.TREADMILL,)
+
+
+def test_the_treadmill_label_adds_the_treadmill_flag() -> None:
+    labels = frozenset({TREADMILL_LABEL})
+
+    result = analyse_run(steady_run(5), HR_MAX, None, PARAMS, labels=labels)
 
     assert result.flags == (Flag.TREADMILL,)
 

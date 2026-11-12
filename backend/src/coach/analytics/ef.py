@@ -13,12 +13,9 @@ from datetime import date, datetime, timedelta
 from enum import StrEnum
 
 from coach.analytics.parameters import EfParameters
-from coach.domain.models import Lap
+from coach.domain.models import LabelFamily, Lap
 
-# Run labels (science.md §4). F10 will let the user set them; until then the list is empty.
-AEROBIC_LABELS = frozenset({"easy", "recovery", "long"})
-NON_AEROBIC_LABELS = frozenset({"tempo", "threshold", "intervals", "fartlek", "hills", "race"})
-TREADMILL = "treadmill"  # both a FIT sub_sport and a context label
+TREADMILL = "treadmill"  # both a FIT sub_sport and a context label (science.md §11)
 
 
 class Reason(StrEnum):
@@ -53,6 +50,14 @@ class Reliability(StrEnum):
     HIGH = "high"
     MEDIUM = "medium"
     LOW = "low"
+
+
+@dataclass(frozen=True)
+class RunLabel:
+    """A label set on the run (science.md §4), with its family from the catalogue."""
+
+    code: str
+    family: LabelFamily
 
 
 @dataclass(frozen=True)
@@ -308,13 +313,15 @@ def analyse_run(
     hr_max: int | None,
     sub_sport: str | None,
     params: EfParameters,
-    labels: frozenset[str] = frozenset(),
+    labels: frozenset[RunLabel] = frozenset(),
 ) -> RunAnalysis:
     """EF and decoupling of one run, from its ordered segments (science.md §9)."""
-    # 2. Labels: a non-aerobic label always wins; an aerobic one skips the ceiling check.
-    if labels & NON_AEROBIC_LABELS:
+    # 2. Labels, by family: a non-aerobic one always wins; an aerobic one skips the
+    # ceiling check. Context labels change nothing here (treadmill adds a flag, step 8).
+    families = {label.family for label in labels}
+    if LabelFamily.NON_AEROBIC in families:
         return _not_analysable(Reason.EXCLUDED_BY_LABEL, None, params)
-    skip_ceiling = bool(labels & AEROBIC_LABELS)
+    skip_ceiling = LabelFamily.AEROBIC in families
 
     # 3. Aerobic ceiling.
     ceiling = None if skip_ceiling else aerobic_ceiling(hr_max, params)
@@ -353,7 +360,7 @@ def analyse_run(
             flags.append(Flag.UNEVEN_TERRAIN)
     if len(portion) < params.few_laps_below:
         flags.append(Flag.FEW_LAPS)
-    if sub_sport == TREADMILL or TREADMILL in labels:
+    if sub_sport == TREADMILL or any(label.code == TREADMILL for label in labels):
         flags.append(Flag.TREADMILL)
     if hr_max is None and not skip_ceiling:  # an aerobic label leaves nothing unchecked
         flags.append(Flag.HR_MAX_UNKNOWN)
