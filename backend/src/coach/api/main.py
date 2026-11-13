@@ -18,7 +18,7 @@ from coach.analytics.activities import (
     list_activity_cards,
     list_week_summaries,
 )
-from coach.analytics.analysis import get_activity_analysis, get_ef_series
+from coach.analytics.analysis import get_activity_analysis
 from coach.analytics.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.analytics.models import (
     ActivityAnalysis,
@@ -30,6 +30,7 @@ from coach.analytics.models import (
     WeekList,
 )
 from coach.analytics.parameters import DEFAULT_PARAMETERS
+from coach.analytics.progress import get_ef_series
 
 router = APIRouter(prefix="/api")
 
@@ -50,7 +51,8 @@ def get_session(request: Request) -> Iterator[Session]:
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
-# Label filter (F10) of /activities and /weeks: `?labels=easy&labels=long&unlabelled=true`.
+# Label filter (F10) of /activities, /weeks and /analysis/ef:
+# `?labels=easy&labels=long&unlabelled=true`.
 # A list query parameter needs an explicit Query(); None stands for "no label asked".
 LabelsQuery = Annotated[list[str] | None, Query()]
 
@@ -117,11 +119,18 @@ def list_ef(
     session: SessionDep,
     date_from: Annotated[date, Query(alias="from")],
     date_to: Annotated[date, Query(alias="to")],
+    labels: LabelsQuery = None,
+    unlabelled: bool = False,
 ) -> EfSeries:
-    """EF of the eligible runs between two local dates (both included), oldest first."""
+    """EF of the eligible runs between two local dates (both included), oldest first,
+    with the 4-week average and the overall trend (Progress page).
+
+    Label filter as in /activities; it also applies to the runs before the period that
+    feed the 4-week average.
+    """
     if date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
-    return get_ef_series(session, date_from, date_to, DEFAULT_PARAMETERS)
+    return get_ef_series(session, date_from, date_to, DEFAULT_PARAMETERS, labels or (), unlabelled)
 
 
 @router.get("/weeks")

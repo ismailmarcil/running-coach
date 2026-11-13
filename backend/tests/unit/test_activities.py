@@ -18,8 +18,8 @@ from sqlalchemy.orm import Session
 
 from coach.analytics.activities import (
     _pace,
-    _title,
     _to_local,
+    display_title,
     get_activity_detail,
     list_activity_cards,
 )
@@ -65,12 +65,12 @@ def id_of(engine: Engine, external_id: str) -> int:
 
 
 def test_title_is_the_garmin_name_when_present() -> None:
-    assert _title("Sortie longue", date(2026, 5, 25)) == "Sortie longue"
+    assert display_title("Sortie longue", date(2026, 5, 25)) == "Sortie longue"
 
 
 @pytest.mark.parametrize("name", [None, ""])
 def test_title_defaults_to_the_local_date(name: str | None) -> None:
-    assert _title(name, date(2026, 5, 25)) == "Course du 25/05/2026"
+    assert display_title(name, date(2026, 5, 25)) == "Course du 25/05/2026"
 
 
 def test_pace_is_duration_over_distance_in_seconds_per_km() -> None:

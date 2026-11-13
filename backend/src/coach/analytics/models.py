@@ -144,17 +144,37 @@ class ActivityAnalysis(BaseModel):
 
 
 class EfPoint(BaseModel):
-    """One eligible run in the EF series."""
+    """One eligible run in the EF series, with what the chart tooltip shows."""
 
     model_config = ConfigDict(frozen=True)
 
     activity_id: int
     local_date: date
+    title: str  # same title as the activity card
     ef: float
+    decoupling_pct: float | None  # None when the portion has a single lap
+    # Speed and HR of the analysed portion, not of the whole run (the two terms of the EF).
+    avg_speed_mps: float
+    avg_hr: float
     reliability: Reliability
-    # Rolling mean of the EF of the eligible runs over the trend window ending with this run;
-    # None when the period has too few eligible runs for a trend.
+    # 4-week average (science.md §12.1): mean EF of the eligible runs of the 28 days ending
+    # with this run; None when that window holds fewer than 3 runs (a gap in the line).
     trend_ef: float | None
+
+
+class TrendLine(BaseModel):
+    """Overall trend (science.md §12.2): the Theil-Sen line at the first and the last run.
+
+    The EF values are those of the line, not of the runs. The front draws a straight
+    segment between the two ends.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    start_date: date
+    start_ef: float
+    end_date: date
+    end_ef: float
 
 
 class EfSeries(BaseModel):
@@ -164,6 +184,13 @@ class EfSeries(BaseModel):
 
     algorithm_version: str
     points: list[EfPoint]  # oldest first: the order of a chart
+    run_count: int  # runs of the period, eligible or not, after the label filter
     eligible_count: int  # eligible runs in the period (runs before it are not counted)
-    min_runs_for_trend: int  # lets the front say "3 of 5"
-    has_trend: bool  # eligible_count >= min_runs_for_trend
+    # Overall trend: None with too few eligible runs or too short a span.
+    trend_line: TrendLine | None
+    change_pct: float | None  # change along trend_line, in % of its start
+    # Conditions of the overall trend, so the front can say why there is none:
+    # "3 of 5" runs, or a span shorter than 14 days.
+    min_runs_for_trend: int
+    min_trend_span_days: int
+    has_trend: bool  # trend_line is not None

@@ -1,11 +1,11 @@
-"""Unit tests for the EF and decoupling analysis (ef-1, science.md §2 to §12).
+"""Unit tests for the EF and decoupling analysis of one run (ef-1, science.md §2 to §11).
 
 Hand-built segments: each test describes a run lap by lap, so the expected result can be
 checked by hand.
 """
 
 from dataclasses import replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -22,7 +22,6 @@ from coach.analytics.ef import (
     efficiency_factor,
     find_portion,
     reliability,
-    rolling_mean_ef,
     segments_from_laps,
     speed_cv,
     split_halves,
@@ -212,6 +211,29 @@ def test_ef_of_the_hand_computed_example() -> None:
     assert efficiency_factor(steady_run(5)) == pytest.approx(1.15, abs=0.005)
 
 
+def test_speed_and_hr_are_those_of_the_portion_hr_weighted_by_time() -> None:
+    # Warm-up left out (science.md §5); in the portion, 10 min at 140 bpm then 20 min at
+    # 146: (140 × 10 + 146 × 20) / 30 = 144 bpm. Per lap it would be 143; over the whole
+    # run, warm-up included, 138.
+    segments = make_run([(10, WARM_UP, 120), (10, EASY, 140), (20, EASY, 146)])
+
+    result = analyse_run(segments, HR_MAX, None, PARAMS)
+
+    assert result.portion is not None
+    assert (result.portion.first_lap, result.portion.last_lap) == (2, 3)
+    assert result.avg_speed_mps == pytest.approx(EASY)
+    assert result.avg_hr == pytest.approx(144)
+    assert result.ef == pytest.approx(result.avg_speed_mps * 60 / result.avg_hr)
+
+
+def test_a_run_not_analysable_has_no_speed_nor_hr() -> None:
+    result = analyse_run(steady_run(3), HR_MAX, None, PARAMS)  # 18 min: too short
+
+    assert result.reasons == (Reason.TOO_SHORT,)
+    assert result.avg_speed_mps is None
+    assert result.avg_hr is None
+
+
 def test_with_an_odd_number_of_laps_the_middle_lap_is_shared() -> None:
     first, second = split_halves(steady_run(5, minutes=5))  # middle at 12 min 30, in lap 3
 
@@ -364,29 +386,3 @@ def test_reliability_depends_on_the_number_of_flags() -> None:
     assert reliability([]) == Reliability.HIGH
     assert reliability([Flag.HILLY]) == Reliability.MEDIUM
     assert reliability([Flag.HILLY, Flag.TREADMILL]) == Reliability.LOW
-
-
-# --- Trend over time (science.md §12) ------------------------------------------------------
-
-DAY_0 = date(2026, 10, 1)
-
-
-def test_the_rolling_mean_covers_the_window_and_the_run_itself() -> None:
-    points = [
-        (DAY_0, 1.0),
-        (DAY_0 + timedelta(days=27), 2.0),  # still within 28 days of DAY_0
-        (DAY_0 + timedelta(days=28), 3.0),  # DAY_0 has left the window
-    ]
-
-    assert rolling_mean_ef(points, 28) == [1.0, 1.5, 2.5]
-
-
-def test_runs_of_the_same_day_share_the_same_mean_whatever_their_order() -> None:
-    points = [(DAY_0, 1.0), (DAY_0, 2.0)]
-
-    assert rolling_mean_ef(points, 28) == [1.5, 1.5]
-    assert rolling_mean_ef(list(reversed(points)), 28) == [1.5, 1.5]
-
-
-def test_a_lone_run_is_its_own_mean() -> None:
-    assert rolling_mean_ef([(DAY_0, 1.2)], 28) == [1.2]

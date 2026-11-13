@@ -2,14 +2,13 @@
 
 Pure functions on segments: no database, no configuration. The caller loads the run,
 builds its segments, calls analyse_run and attaches the result to the run's identity.
-The trend over several runs (rolling_mean_ef) works on dated EF values, also pure.
+Trends over several runs are in trends.py.
 """
 
 import math
-import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from enum import StrEnum
 
 from coach.analytics.parameters import EfParameters
@@ -105,6 +104,10 @@ class RunAnalysis:
     decoupling_verdict: DecouplingVerdict | None  # None when there is no decoupling
     flags: tuple[Flag, ...]
     reliability: Reliability | None  # None when not analysable
+    # Speed and HR of the portion (not of the whole run), the two terms of the EF.
+    # None when not analysable.
+    avg_speed_mps: float | None
+    avg_hr: float | None
 
 
 # --- Segments --------------------------------------------------------------------------
@@ -196,12 +199,19 @@ def find_portion(
 # --- EF and decoupling (science.md §6, §7) ----------------------------------------------
 
 
+def mean_speed_mps(segments: Sequence[Segment]) -> float:
+    """Total distance / total timer time."""
+    return sum(s.distance_m for s in segments) / _total_duration(segments)
+
+
+def mean_hr(segments: Sequence[Segment]) -> float:
+    """Average of the segment HRs, weighted by their duration."""
+    return sum(_known(s.avg_hr) * s.duration_s for s in segments) / _total_duration(segments)
+
+
 def efficiency_factor(segments: Sequence[Segment]) -> float:
     """Mean speed (m/min) / mean HR (bpm), i.e. metres per heartbeat."""
-    total = _total_duration(segments)
-    speed_m_per_min = sum(s.distance_m for s in segments) / total * 60
-    mean_hr = sum(_known(s.avg_hr) * s.duration_s for s in segments) / total
-    return speed_m_per_min / mean_hr
+    return mean_speed_mps(segments) * 60 / mean_hr(segments)
 
 
 def _part(segment: Segment, start: float, end: float) -> Segment:
@@ -305,6 +315,8 @@ def _not_analysable(reason: Reason, portion: Portion | None, params: EfParameter
         decoupling_verdict=None,
         flags=(),
         reliability=None,
+        avg_speed_mps=None,
+        avg_hr=None,
     )
 
 
@@ -378,17 +390,6 @@ def analyse_run(
         decoupling_verdict=decoupling_verdict(decoupling, params),
         flags=tuple(flags),
         reliability=reliability(flags),
+        avg_speed_mps=mean_speed_mps(portion),
+        avg_hr=mean_hr(portion),
     )
-
-
-def rolling_mean_ef(points: Sequence[tuple[date, float]], window_days: int) -> list[float]:
-    """For each (local date, EF), the mean EF of the points in (date - window, date].
-
-    The point itself is included, and so are the other runs of the same day. A plain mean,
-    one value per run: these are runs, not a time series. Order of the input is kept.
-    """
-    window = timedelta(days=window_days)
-    return [
-        statistics.mean(ef for other_day, ef in points if day - window < other_day <= day)
-        for day, _ in points
-    ]

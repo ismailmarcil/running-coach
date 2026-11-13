@@ -31,11 +31,15 @@ class EfParameters:
     # Decoupling from 0 to below this value (%): verdict "stable"; at or above: "drift";
     # below 0: "negative" (science.md §7.2).
     good_decoupling_pct: float = 5.0
-    # Trend over time (science.md §12): rolling mean of the EF over this many days,
+    # 4-week average (science.md §12.1): mean EF of the eligible runs over this many days,
     # the run itself included.
     trend_window_days: int = 4 * 7
-    # Fewer eligible runs in the period: no trend line.
+    # Fewer eligible runs in the window: no average for that run (a gap in the line).
+    min_runs_in_window: int = 3
+    # Overall trend (science.md §12.2): with fewer eligible runs in the period, or fewer
+    # days between the first and the last, no Theil-Sen line and no change in %.
     min_runs_for_trend: int = 5
+    min_trend_span_days: int = 14
 
 
 DEFAULT_PARAMETERS = EfParameters()

@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Draft v0.6 — 2026-11-11 (v0.6: calibration of `ef-1`: steadiness threshold lowered to 0.05, decoupling code `negative`). Algorithm version: `ef-1` (lap granularity, **in calibration**). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
+> Draft v0.7 — 2026-11-13 (v0.7: trends over time, §12: 4-week average and Theil–Sen trend line; v0.6: calibration of `ef-1`: steadiness threshold lowered to 0.05, decoupling code `negative`). Algorithm version: `ef-1` (lap granularity, **in calibration**). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
 
 ## 1. Purpose and principles
 
@@ -239,11 +239,27 @@ Each EF and decoupling result comes with the list of flags that apply to it. The
 
 ## 12. Trends over time
 
-- The period is chosen by the user.
-- **One point per eligible run** (date, EF), each with its own reliability level, so a trend never hides a doubtful point.
-- A **trend line**: at each date, the mean EF of the eligible runs of the previous 4 weeks (rolling mean). It smooths the run-to-run noise (heat, fatigue, wind); it does not invent values between runs. Computed by the backend.
-- With fewer than **5** eligible runs in the period, the points are shown **without** the trend line, with a clear message (for example: "Not enough comparable runs for a trend (3 of 5)").
-- With no eligible run, a message says so.
+The period is chosen by the user. **One point per eligible run** (date, EF), with its reliability level. Two lines are computed by the backend from the same points: **all eligible runs of the period, with the same weight, whatever their reliability** (the reliability is shown per point). With no eligible run, a message says so.
+
+### 12.1 4-week average
+
+- At the date *t* of each run: the **arithmetic mean** of the EF of the eligible runs dated in (*t* − 28 days, *t*], the run itself included. The window looks **back only**: the value is the level at that moment, known on that day.
+- The window is counted in **days**, not in runs: the axis is time.
+- Eligible runs up to 28 days before the start of the period feed the first values; they are neither shown nor counted.
+- A value exists only with **at least 3 runs** in the window; otherwise there is a gap. This is a readability safeguard, not a sourced threshold.
+- **Why 28 days.** A trade-off, not a sourced value: a longer window averages more runs (about 12 at 3 runs a week; the noise of a mean falls with the square root of the number of runs), a shorter one reacts faster. 28 days lags about two weeks behind a real change, and still works at 2 runs a week. To be checked against 14 days during calibration.
+- **Limits.** It lags behind real changes; with few runs in the window, one extreme run moves it. *Possible improvement:* an exponentially weighted mean (recent runs weigh more), which lags less.
+
+### 12.2 Overall trend and change over the period
+
+- **Line:** Theil–Sen estimator (Theil 1950, Sen 1968), with *x* = date in days and *y* = EF.
+  - **Slope** = the median of the slopes of all pairs of runs with different dates, (EF_j − EF_i) / (day_j − day_i). With *n* runs: *n*(*n* − 1)/2 pairs.
+  - **Intercept** = the median of (EF_i − slope × day_i).
+- **Why not least squares.** One extreme run (heat, hills), especially near the start or the end of the period, can tilt a least-squares line. The median of pairwise slopes is barely moved by it: Theil–Sen stays reliable with up to about 29 % aberrant points.
+- **Change over the period** = (line at the last run − line at the first run) / line at the first run × 100.
+- **Conditions:** at least **5** eligible runs in the period, **and** at least **14 days** between the first and the last. Otherwise, no line and no %. (Safeguards, not sourced thresholds.)
+- **No verdict** ("improving", "stable") in this version. Sen (1968) gives a confidence interval for the slope from the same pairwise slopes. If the whole interval is above 0, the change is unlikely to be noise. This could support a verdict later (Garmin Coach). It assumes runs are independent, which is only roughly true.
+- **Limits.** A straight line ignores the shape (a rise then a fall can look flat): that is the role of the 4-week average. Over long periods with phases (build, taper, break), the % summarizes the period but does not describe it.
 - Finer comparability rules (similar duration, same route, conditions) are left for later versions.
 
 ## 13. Parameters
@@ -274,7 +290,9 @@ Values marked *to calibrate* are first estimates, to be checked on real runs.
 | Uneven halves threshold | 1 point of grade | To calibrate |
 | Good decoupling threshold | 5 % | Fixed (TrainingPeaks) |
 | Trend rolling window | 4 weeks | To calibrate |
+| Minimum eligible runs in the window for a 4-week average | 3 | To calibrate |
 | Minimum eligible runs for a trend line | 5 | To calibrate |
+| Minimum days between the first and the last run for a trend line | 14 | To calibrate |
 
 ## 14. Moving to point granularity (planned)
 
@@ -295,6 +313,7 @@ What changes:
 
 | Version | Date | Changes |
 |---|---|---|
+| `ef-1` (calibration) | 2026-11-13 | Trends (§12): 4-week average shown only with at least 3 runs in the window; overall trend line (Theil–Sen) and change over the period, with at least 5 runs over at least 14 days |
 | `ef-1` (calibration) | 2026-11-11 | Steadiness threshold lowered from 0.10 to 0.05 (§13); decoupling code `negative` for values below 0 (§7.2) |
 | `ef-1` | 2026-11 | First version: lap granularity; longest steady and aerobic portion; aerobic ceiling at 75 % of HRmax (user value, else the watch value of the run); labels with priority to non-aerobic ones; decoupling split at the middle of the duration; grade measured but not corrected |
 
@@ -306,3 +325,5 @@ Each stored result records the version that produced it. A new version means rec
 - Joe Friel, TrainingPeaks — *The Efficiency Factor in Running*: <https://www.trainingpeaks.com/blog/the-efficiency-factor-in-running/>
 - TrainingPeaks Help Center — *Aerobic Decoupling and Efficiency Factor*: <https://help.trainingpeaks.com/hc/en-us/articles/204071724-Aerobic-Decoupling-and-Efficiency-Factor>
 - Minetti A. E. et al. (2002), *Energy cost of walking and running at extreme uphill and downhill slopes*, Journal of Applied Physiology 93(3) — basis for the future grade correction.
+- Theil H. (1950), *A rank-invariant method of linear and polynomial regression analysis*, Proceedings of the Koninklijke Nederlandse Akademie van Wetenschappen 53 — trend line (§12.2).
+- Sen P. K. (1968), *Estimates of the regression coefficient based on Kendall's tau*, Journal of the American Statistical Association 63(324), 1379–1389 — trend line and confidence interval of its slope (§12.2).

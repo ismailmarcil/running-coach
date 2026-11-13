@@ -2,7 +2,8 @@
 
 The database is a file in tmp_path, not `:memory:`: FastAPI runs the routes in another
 thread, and an in-memory SQLite database would look empty from there.
-The computations themselves are tested in test_activities.py and test_analysis.py: here,
+The computations themselves are tested in test_activities.py, test_analysis.py and
+test_progress.py: here,
 only HTTP matters (routes, parameters, status codes, JSON shape).
 """
 
@@ -234,17 +235,34 @@ def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
     assert set(ef_series) == {
         "algorithm_version",
         "points",
+        "run_count",
         "eligible_count",
+        "trend_line",
+        "change_pct",
         "min_runs_for_trend",
+        "min_trend_span_days",
         "has_trend",
     }
+    assert ef_series["run_count"] == 3
     assert ef_series["eligible_count"] == len(ef_series["points"]) == 1  # only 14/10 is eligible
     # 3 fixtures: fewer than 5 eligible runs, no trend.
     assert ef_series["has_trend"] is False
+    assert ef_series["trend_line"] is None
+    assert ef_series["change_pct"] is None
     for point in ef_series["points"]:
-        assert set(point) == {"activity_id", "local_date", "ef", "reliability", "trend_ef"}
+        assert set(point) == {
+            "activity_id",
+            "local_date",
+            "title",
+            "ef",
+            "decoupling_pct",
+            "avg_speed_mps",
+            "avg_hr",
+            "reliability",
+            "trend_ef",
+        }
         assert point["reliability"] in RELIABILITIES
-        assert point["trend_ef"] is None
+        assert point["trend_ef"] is None  # a single eligible run: fewer than 3 in the window
 
 
 @pytest.mark.parametrize(
@@ -344,3 +362,21 @@ def test_weeks_totals_only_count_the_filtered_runs(client: TestClient) -> None:
     assert with_easy["run_count"] == 1
     assert with_easy["distance_m"] > 0
     assert (with_race["run_count"], with_race["distance_m"], with_race["activities"]) == (0, 0, [])
+
+
+def test_ef_series_is_filtered_by_repeated_labels_or_unlabelled(client: TestClient) -> None:
+    morocco = card_id(client, "2026-05-25")
+    paris = card_id(client, "2026-10-14")
+    client.put(f"/api/activities/{morocco}/labels", json={"labels": ["easy"]})
+    client.put(f"/api/activities/{paris}/labels", json={"labels": ["long"]})
+
+    def run_count(**filters: object) -> int:
+        response = client.get("/api/analysis/ef", params={**WHOLE_PERIOD, **filters})
+        assert response.status_code == 200
+        return response.json()["run_count"]
+
+    assert run_count() == 3
+    assert run_count(labels="easy") == 1
+    assert run_count(labels=["easy", "long"]) == 2  # ?labels=easy&labels=long
+    assert run_count(unlabelled="true") == 1  # the Rabat run
+    assert run_count(labels="easy", unlabelled="true") == 2
