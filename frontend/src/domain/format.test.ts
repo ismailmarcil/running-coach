@@ -16,6 +16,8 @@ import {
   formatMonth,
   formatPace,
   formatPercent,
+  formatShortDate,
+  formatSignedPercent,
   formatWeekStart,
 } from "@/domain/format";
 
@@ -64,6 +66,7 @@ describe("formatPace", () => {
 describe("formatHeartRate", () => {
   it("shows bpm, or a dash without sensor (never 0)", () => {
     expect(formatHeartRate(152, "en")).toBe("152 bpm");
+    expect(formatHeartRate(145.4, "en")).toBe("145 bpm"); // an average: whole bpm
     expect(formatHeartRate(null, "en")).toBe("–");
   });
 });
@@ -93,6 +96,7 @@ describe("formatDateTime", () => {
 describe("chart labels", () => {
   it("formats the Monday of a week and a month", () => {
     expect(formatWeekStart("2026-10-26", "en")).toBe("Oct 26");
+    expect(formatShortDate("2026-09-07", "en")).toBe("Sep 7");
     expect(formatMonth("2026-08-10", "en")).toBe("Aug");
   });
 
@@ -121,6 +125,14 @@ describe("analysis values", () => {
     expect(formatPercent(3.24, "en")).toBe("3.2%");
     expect(formatPercent(-1.4, "en")).toBe("-1.4%");
     expect(formatPercent(12, "en")).toBe("12.0%");
+    expect(formatPercent(null, "en")).toBe("–");
+    expect(formatEf(null, "en")).toBe("–");
+  });
+
+  it("signs a change, except when it rounds to 0", () => {
+    expect(formatSignedPercent(6.34, "en")).toBe("+6.3%");
+    expect(formatSignedPercent(-2, "en")).toBe("-2.0%");
+    expect(formatSignedPercent(0.04, "en")).toBe("0.0%");
   });
 
   it("joins texts the locale's way", () => {

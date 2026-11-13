@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import {
   alignedRange,
   CLOCK_STEPS,
+  dateTicks,
+  FINE_STEPS,
   niceRange,
   niceRangeAbove,
   niceScale,
   scaleX,
+  scaleXByDate,
   scaleY,
   scaleYBetween,
+  splitAtNulls,
 } from "@/domain/chart-scale";
 
 describe("niceScale", () => {
@@ -114,5 +118,72 @@ describe("scaleX", () => {
 
   it("centers a single item", () => {
     expect(scaleX(0, 1, 40, 640)).toBe(340);
+  });
+});
+
+describe("niceRange with FINE_STEPS (EF axis)", () => {
+  it("frames values around 1 with a fine round step, not from 0", () => {
+    const { min, max, ticks } = niceRange(0.96, 1.07, FINE_STEPS);
+    // Step 0.05: decimals are not exact in binary, hence toBeCloseTo.
+    expect(min).toBeCloseTo(0.95);
+    expect(max).toBeCloseTo(1.1);
+    expect(ticks).toHaveLength(4);
+    [0.95, 1.0, 1.05, 1.1].forEach((value, k) => expect(ticks[k]).toBeCloseTo(value));
+  });
+});
+
+describe("scaleXByDate", () => {
+  it("places a date by its real distance from the start", () => {
+    expect(scaleXByDate("2026-08-24", "2026-08-24", "2026-09-07", 0, 140)).toBe(0);
+    expect(scaleXByDate("2026-08-31", "2026-08-24", "2026-09-07", 0, 140)).toBe(70);
+    expect(scaleXByDate("2026-09-07", "2026-08-24", "2026-09-07", 0, 140)).toBe(140);
+  });
+
+  it("is not shifted by a daylight saving change (Oct 25, 2026 in Europe)", () => {
+    expect(scaleXByDate("2026-10-27", "2026-10-20", "2026-11-03", 0, 100)).toBe(50);
+  });
+
+  it("centers everything when the axis is a single day", () => {
+    expect(scaleXByDate("2026-08-24", "2026-08-24", "2026-08-24", 40, 640)).toBe(340);
+  });
+});
+
+describe("dateTicks", () => {
+  it("labels every 2 weeks from the start when weekly labels would be too many (12W)", () => {
+    expect(dateTicks("2026-08-24", "2026-11-15", 7)).toEqual([
+      "2026-08-24",
+      "2026-09-07",
+      "2026-09-21",
+      "2026-10-05",
+      "2026-10-19",
+      "2026-11-02",
+    ]);
+  });
+
+  it("takes a smaller gap when there is room for more labels", () => {
+    const ticks = dateTicks("2026-08-24", "2026-11-15", 20);
+    expect(ticks).toHaveLength(12); // every week
+    expect(ticks[1]).toBe("2026-08-31");
+    expect(ticks[11]).toBe("2026-11-09");
+  });
+
+  it("gives the start date alone for a single day or no room", () => {
+    expect(dateTicks("2026-08-24", "2026-08-24", 5)).toEqual(["2026-08-24"]);
+    expect(dateTicks("2026-08-24", "2026-11-15", 1)).toEqual(["2026-08-24"]);
+  });
+});
+
+describe("splitAtNulls", () => {
+  it("cuts the values into runs at each null", () => {
+    expect(splitAtNulls([1, 2, null, 3, null, null, 4, 5])).toEqual([[1, 2], [3], [4, 5]]);
+  });
+
+  it("ignores nulls at both ends", () => {
+    expect(splitAtNulls([null, 1, 2, null])).toEqual([[1, 2]]);
+  });
+
+  it("gives no run without values", () => {
+    expect(splitAtNulls([null, null])).toEqual([]);
+    expect(splitAtNulls([])).toEqual([]);
   });
 });

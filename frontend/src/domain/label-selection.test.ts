@@ -17,21 +17,38 @@ describe("menuGroups", () => {
       {
         id: "aerobic",
         mark: "partial",
+        disabled: false,
         items: [
-          { id: "easy", checked: true },
-          { id: "long", checked: false },
+          { id: "easy", checked: true, disabled: false },
+          { id: "long", checked: false, disabled: false },
         ],
       },
       {
         id: "non_aerobic",
         mark: "unchecked",
+        disabled: false,
         items: [
-          { id: "tempo", checked: false },
-          { id: "race_pace", checked: false },
+          { id: "tempo", checked: false, disabled: false },
+          { id: "race_pace", checked: false, disabled: false },
         ],
       },
-      { id: "context", mark: "checked", items: [{ id: "track", checked: true }] },
+      {
+        id: "context",
+        mark: "checked",
+        disabled: false,
+        items: [{ id: "track", checked: true, disabled: false }],
+      },
     ]);
+  });
+
+  it("greys a whole family, its labels included, and keeps their checks", () => {
+    const groups = menuGroups(CATALOGUE, ["tempo"], ["non_aerobic"]);
+    expect(groups.map((group) => group.disabled)).toEqual([false, true, false]);
+    expect(groups[1].items).toEqual([
+      { id: "tempo", checked: true, disabled: true },
+      { id: "race_pace", checked: false, disabled: true },
+    ]);
+    expect(groups[0].items.every((item) => !item.disabled)).toBe(true);
   });
 
   it("an empty catalogue gives no column", () => {

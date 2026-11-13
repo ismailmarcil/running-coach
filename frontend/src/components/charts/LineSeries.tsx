@@ -1,19 +1,21 @@
 // Line through points already placed by the chart (design.md §5 and §7). Generic: draws,
 // computes no position; the parent places the points with domain/chart-scale.ts.
-// Styles: "accent" (weekly totals), "text" (avg HR), "muted" (max HR, light and dashed).
+// Styles: "accent" (weekly totals), "text" (avg HR), "secondary" (EF 4-week average, neutral
+// under the accent points), "muted" (max HR, EF overall trend: light and dashed).
 
 export type Point = { x: number; y: number };
 
-type LineStyle = "accent" | "text" | "muted";
+type LineStyle = "accent" | "text" | "secondary" | "muted";
 
 const LINE: Record<LineStyle, { className: string; width: number; dash?: string }> = {
   accent: { className: "stroke-accent", width: 1.75 },
   text: { className: "stroke-text", width: 1.5 },
+  secondary: { className: "stroke-secondary", width: 1.75 },
   muted: { className: "stroke-muted", width: 1, dash: "3 4" },
 };
 
 /** Radius of the hollow points, for the styles that have them. */
-const MARKER_RADIUS: Record<LineStyle, number> = { accent: 4, text: 3, muted: 0 };
+const MARKER_RADIUS: Record<LineStyle, number> = { accent: 4, text: 3, secondary: 0, muted: 0 };
 
 type LineSeriesProps = {
   points: Point[];

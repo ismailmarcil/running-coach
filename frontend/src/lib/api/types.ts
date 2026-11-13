@@ -46,3 +46,15 @@ export type LabelFamily = Schemas["LabelFamily"];
 
 /** The labels of one run, in display order: body and response of PUT /api/activities/{id}/labels. */
 export type ActivityLabels = Schemas["ActivityLabels"];
+
+/**
+ * EF of the eligible runs of a period (GET /api/analysis/ef, Progress page): the points, the
+ * overall trend and its change, and the run counts behind the empty states.
+ */
+export type EfSeries = Schemas["EfSeries"];
+
+/** One eligible run of the EF series: its EF, 4-week average and what the tooltip shows. */
+export type EfPoint = Schemas["EfPoint"];
+
+/** Overall trend: the two ends of the Theil-Sen line (dates and EF of the line, not of runs). */
+export type TrendLine = Schemas["TrendLine"];

@@ -26,9 +26,12 @@ export function formatPace(secondsPerKm: number | null, locale: string): string 
   return secondsPerKm === null ? MISSING : `${clock(secondsPerKm, locale)} /km`;
 }
 
-/** 152 -> "152 bpm"; null (no sensor) -> "–". */
+/** 152 -> "152 bpm", 145.4 (an average) -> "145 bpm"; null (no sensor) -> "–". */
 export function formatHeartRate(bpm: number | null, locale: string): string {
-  return bpm === null ? MISSING : `${new Intl.NumberFormat(locale).format(bpm)} bpm`;
+  if (bpm === null) {
+    return MISSING;
+  }
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(bpm)} bpm`;
 }
 
 /** A count (runs...) with the locale's digits: 4 -> "4". */
@@ -36,20 +39,45 @@ export function formatCount(count: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(count);
 }
 
-/** Efficiency factor, in m per heartbeat: 1.1534 -> "1.15" (the unit is a translated text). */
-export function formatEf(ef: number, locale: string): string {
+/**
+ * Efficiency factor, in m per heartbeat: 1.1534 -> "1.15" (the unit is a translated text);
+ * null (no 4-week average at that date) -> "–".
+ */
+export function formatEf(ef: number | null, locale: string): string {
+  if (ef === null) {
+    return MISSING;
+  }
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(ef);
 }
 
-/** A value already in percent, one decimal: 3.24 -> "3.2%", -1.4 -> "-1.4%" (sign kept). */
-export function formatPercent(percent: number, locale: string): string {
+/**
+ * A value already in percent, one decimal: 3.24 -> "3.2%", -1.4 -> "-1.4%" (sign kept);
+ * null (decoupling of a single-lap portion) -> "–".
+ */
+export function formatPercent(percent: number | null, locale: string): string {
+  if (percent === null) {
+    return MISSING;
+  }
   return new Intl.NumberFormat(locale, {
     style: "percent",
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
+  }).format(percent / 100);
+}
+
+/**
+ * A change in percent, always signed, one decimal: 6.34 -> "+6.3%", -2 -> "-2.0%".
+ * A change that rounds to 0 has no sign: 0.04 -> "0.0%" (not "+0.0%").
+ */
+export function formatSignedPercent(percent: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "percent",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
   }).format(percent / 100);
 }
 
@@ -82,6 +110,11 @@ export function formatDateTime(isoLocal: string, locale: string): string {
 
 /** Monday of a week "2026-10-26" -> "Oct 26" (chart tooltip: "Week of Oct 26"). */
 export function formatWeekStart(isoDate: string, locale: string): string {
+  return formatShortDate(isoDate, locale);
+}
+
+/** Any calendar date "2026-09-07" -> "Sep 7" (dates under the EF chart's x axis). */
+export function formatShortDate(isoDate: string, locale: string): string {
   return formatCalendarDate(isoDate, locale, { month: "short", day: "numeric" });
 }
 

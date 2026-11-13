@@ -256,7 +256,7 @@ def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
             "title",
             "ef",
             "decoupling_pct",
-            "avg_speed_mps",
+            "avg_pace_s_per_km",
             "avg_hr",
             "reliability",
             "trend_ef",

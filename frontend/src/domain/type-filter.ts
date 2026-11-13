@@ -1,5 +1,5 @@
-// Run type filter of the Overview page (F10, design.md §6): read from and written to the URL,
-// click on a family header, text of the filter. The header marks are in label-selection.ts,
+// Run type filter (F10, design.md §6): the Overview's, and the EF card's on the Progress page.
+// Read from and written to the URL, click on a family header, text of the filter. The header marks are in label-selection.ts,
 // shared with the Activity page menu.
 // Pure: no React, no fetch, no project import.
 
@@ -17,33 +17,42 @@ export type TypeFilter = {
 export const EMPTY_TYPE_FILTER: TypeFilter = { labels: [], unlabelled: false };
 
 /**
+ * Prefix of the EF card's filter in the URL (Progress page): ?ef_labels=long&ef_unlabelled=true.
+ * Each card has its own filter, so each has its own parameters; the Overview's have none.
+ */
+export const EF_FILTER_PREFIX = "ef_";
+
+/**
  * ?labels=easy&labels=long&unlabelled=true -> { labels: ["easy", "long"], unlabelled: true }.
  * A repeated parameter gives Next an array, a single one a string, none undefined: all three
  * become an array. Duplicates and empty values are dropped. An unknown code is kept: it is
  * sent to the API and matches no run, it is not an error.
+ * `prefix` names the parameters of a card's filter: "ef_" reads ef_labels and ef_unlabelled.
  */
 export function resolveTypeFilter(
   searchParams: Record<string, string | string[] | undefined>,
+  prefix = "",
 ): TypeFilter {
-  const raw = searchParams.labels;
+  const raw = searchParams[`${prefix}labels`];
   const values = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
   return {
     labels: [...new Set(values.filter((value) => value !== ""))],
-    unlabelled: searchParams.unlabelled === "true",
+    unlabelled: searchParams[`${prefix}unlabelled`] === "true",
   };
 }
 
 /**
  * `search` (the period's part of the URL, "period=12W") with the filter added:
- * "period=12W&labels=easy&labels=long&unlabelled=true". The inverse of resolveTypeFilter.
+ * "period=12W&labels=easy&labels=long&unlabelled=true". The inverse of resolveTypeFilter,
+ * with the same `prefix`.
  */
-export function withTypeFilter(search: string, filter: TypeFilter): string {
+export function withTypeFilter(search: string, filter: TypeFilter, prefix = ""): string {
   const params = new URLSearchParams(search);
   for (const label of filter.labels) {
-    params.append("labels", label); // append, not set: one entry per label
+    params.append(`${prefix}labels`, label); // append, not set: one entry per label
   }
   if (filter.unlabelled) {
-    params.set("unlabelled", "true");
+    params.set(`${prefix}unlabelled`, "true");
   }
   return params.toString();
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  EF_FILTER_PREFIX,
   EMPTY_TYPE_FILTER,
   resolveTypeFilter,
   summarizeTypeFilter,
@@ -37,6 +38,26 @@ describe("resolveTypeFilter", () => {
   it("only 'true' checks Unlabelled", () => {
     expect(resolveTypeFilter({ unlabelled: "1" }).unlabelled).toBe(false);
     expect(resolveTypeFilter({ unlabelled: ["true", "true"] }).unlabelled).toBe(false);
+  });
+});
+
+describe("prefixed filter (a card's own parameters)", () => {
+  it("reads only the prefixed parameters", () => {
+    const query = { labels: "tempo", ef_labels: ["easy", "long"], ef_unlabelled: "true" };
+    expect(resolveTypeFilter(query, EF_FILTER_PREFIX)).toEqual({
+      labels: ["easy", "long"],
+      unlabelled: true,
+    });
+    expect(resolveTypeFilter(query)).toEqual({ labels: ["tempo"], unlabelled: false });
+  });
+
+  it("writes prefixed parameters, read back with the same prefix", () => {
+    const filter = { labels: ["long"], unlabelled: true };
+    const search = withTypeFilter("period=12W", filter, EF_FILTER_PREFIX);
+    expect(search).toBe("period=12W&ef_labels=long&ef_unlabelled=true");
+    expect(
+      resolveTypeFilter(Object.fromEntries(new URLSearchParams(search)), EF_FILTER_PREFIX),
+    ).toEqual(filter);
   });
 });
 

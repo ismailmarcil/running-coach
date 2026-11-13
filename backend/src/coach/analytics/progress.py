@@ -103,7 +103,8 @@ def _to_point(row: ActivityRow, ef: float, analysis: RunAnalysis, mean: float | 
         title=display_title(row.name, row.local_date),
         ef=ef,
         decoupling_pct=analysis.decoupling_pct,
-        avg_speed_mps=analysis.avg_speed_mps,
+        # An eligible run has an EF, hence a known speed above 0: no division by zero.
+        avg_pace_s_per_km=1000 / analysis.avg_speed_mps,
         avg_hr=analysis.avg_hr,
         reliability=analysis.reliability,
         trend_ef=mean,

@@ -153,8 +153,9 @@ class EfPoint(BaseModel):
     title: str  # same title as the activity card
     ef: float
     decoupling_pct: float | None  # None when the portion has a single lap
-    # Speed and HR of the analysed portion, not of the whole run (the two terms of the EF).
-    avg_speed_mps: float
+    # Pace and HR of the analysed portion, not of the whole run. Pace in s/km, as on the
+    # activity cards and laps: the API never sends a speed.
+    avg_pace_s_per_km: float
     avg_hr: float
     reliability: Reliability
     # 4-week average (science.md §12.1): mean EF of the eligible runs of the 28 days ending

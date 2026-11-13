@@ -1,8 +1,11 @@
 "use client"; // reacts to clicks in the menu and writes the filter into the URL: runs in the browser
 
-// Run type filter of the Overview (F10, design.md §6): "All runs ▾" opens the check menu;
-// family headers check or uncheck a whole family; "Unlabelled" and "Clear" under the columns.
-// Each click goes into the URL (with the period), and the page reloads the filtered data.
+// Run type filter (F10, design.md §6): "All runs ▾" opens the check menu; family headers
+// check or uncheck a whole family; "Unlabelled" and "Clear" under the columns. Each click goes
+// into the URL (with the period), and the page reloads the filtered data.
+// Two placements: the Overview's header (parameters labels, unlabelled), and a card's title
+// line on the Progress page (prefixed parameters, e.g. ef_labels, and families that do not
+// apply to the card greyed, with a note saying so).
 
 import { CheckMenu, CheckRow, MenuLink } from "@/components/ui/CheckMenu";
 import { formatCount, formatNameList } from "@/domain/format";
@@ -14,7 +17,7 @@ import {
   toggleFamily,
   type TypeFilter as TypeFilterValue, // the component takes the name TypeFilter
 } from "@/domain/type-filter";
-import { useOverviewNavigation } from "@/hooks/useOverviewNavigation";
+import { usePeriodFilterNavigation } from "@/hooks/usePeriodFilterNavigation";
 import { useLocale, useT } from "@/hooks/useT";
 import { labelKey } from "@/i18n/translate";
 import type { Label } from "@/lib/api/types";
@@ -26,25 +29,46 @@ type TypeFilterProps = {
   catalogue: Label[];
   /** Period read from the URL: kept as is when the filter changes. */
   period: Period;
+  /**
+   * "header" (Overview): a sober text, the menu under it, aligned right.
+   * "card": a 12 px label in a card's title line, the menu aligned left under the nearest
+   * `relative` ancestor, chosen by the card (its whole title line: room on a phone).
+   */
+  placement?: "header" | "card";
+  /** Prefix of the filter's parameters in the URL: "" (Overview) or "ef_" (EF card). */
+  prefix?: string;
+  /** Families greyed in the menu (not clickable), and the note shown in its footer. */
+  disabledFamilies?: string[];
+  note?: string;
 };
 
-export function TypeFilter({ current, catalogue, period }: TypeFilterProps) {
+export function TypeFilter({
+  current,
+  catalogue,
+  period,
+  placement = "header",
+  prefix = "",
+  disabledFamilies = [],
+  note,
+}: TypeFilterProps) {
   const t = useT();
-  const navigate = useOverviewNavigation();
+  const navigate = usePeriodFilterNavigation(prefix);
   const text = useTypeFilterText(current, catalogue);
+  const inCard = placement === "card";
 
   // A Period is a valid PeriodChoice: a fixed preset only writes its name to the URL.
   const show = (filter: TypeFilterValue) => navigate(period, filter);
 
   return (
-    // relative: the menu opens under the filter, aligned on its right edge (header's right side)
-    <div className="relative">
+    // Header: relative here, the menu opens under the filter (header's right side).
+    // Card: no relative here, the card's title line places the menu.
+    <div className={inCard ? "inline-block" : "relative"}>
       <CheckMenu
         trigger={t("filter.trigger", { filter: text ?? t("filter.all") })}
-        triggerTone="plain"
+        triggerTone={inCard ? "label" : "plain"}
         label={t("filter.menu")}
-        align="right"
-        groups={menuGroups(catalogue, current.labels)}
+        align={inCard ? "left" : "right"}
+        groups={menuGroups(catalogue, current.labels, disabledFamilies)}
         groupTitle={(family) => t(`label.family.${family}`)}
         itemLabel={(code) => t(labelKey(code))}
         onToggleItem={(code) => show({ ...current, labels: toggleLabel(current.labels, code) })}
@@ -60,6 +84,9 @@ export function TypeFilter({ current, catalogue, period }: TypeFilterProps) {
                 onClick={() => show({ ...current, unlabelled: !current.unlabelled })}
               />
             </div>
+            {note !== undefined && (
+              <span className="flex-1 text-right text-xs text-secondary">{note}</span>
+            )}
             <MenuLink label={t("filter.clear")} onClick={() => show(EMPTY_TYPE_FILTER)} />
           </>
         )}

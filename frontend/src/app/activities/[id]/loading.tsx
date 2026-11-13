@@ -11,7 +11,7 @@ export default function Loading() {
   return (
     // A loading.tsx gets no searchParams: the link goes to the default Overview while loading,
     // then the page replaces it with the one that keeps the Overview's query.
-    <PageLayout backHref="/">
+    <PageLayout back={{ page: "overview", href: "/" }}>
       <StateMessage message={t("state.loading")} />
     </PageLayout>
   );

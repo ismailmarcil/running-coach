@@ -12,18 +12,26 @@ import { useClickOutside } from "@/hooks/useClickOutside";
 /** Mark of a row: a check, a dash (part of a group checked, headers only) or nothing. */
 export type CheckMark = "checked" | "partial" | "unchecked";
 
-/** One column: its rows, and the header's own mark (shown with three-state headers only). */
+/**
+ * One column: its rows, and the header's own mark (shown with three-state headers only).
+ * A disabled group or row is shown greyed and cannot be clicked (e.g. a choice that does not
+ * apply here); disabled rows of a group come with a disabled header.
+ */
 export type CheckGroup<G extends string> = {
   id: G;
   mark: CheckMark;
-  items: { id: string; checked: boolean }[];
+  disabled?: boolean;
+  items: { id: string; checked: boolean; disabled?: boolean }[];
 };
 
 type CheckMenuProps<G extends string> = {
   /** Text of the opening link. */
   trigger: string;
-  /** accent: a link ("Edit"); plain: a sober text ("All runs ▾"). */
-  triggerTone?: "accent" | "plain";
+  /**
+   * accent: a link ("Edit"); plain: a sober text ("All runs ▾", page header); label: as a
+   * card's label (12 px, secondary), for a filter inside a card's title line.
+   */
+  triggerTone?: "accent" | "plain" | "label";
   /** Accessible name of the panel, read by screen readers. */
   label: string;
   groups: CheckGroup<G>[];
@@ -43,6 +51,11 @@ type CheckMenuProps<G extends string> = {
 };
 
 const LINK = "text-[13px] text-accent";
+const TRIGGER: Record<"accent" | "plain" | "label", string> = {
+  accent: LINK,
+  plain: "h-[30px] px-1 text-[13px] text-text",
+  label: "text-xs text-secondary",
+};
 const GROUP_TITLE = "mb-1.5 text-[11px] tracking-[.02em] uppercase"; // as in the mockup
 
 export function CheckMenu<G extends string>({
@@ -68,7 +81,7 @@ export function CheckMenu<G extends string>({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
-        className={triggerTone === "accent" ? LINK : "h-[30px] px-1 text-[13px] text-text"}
+        className={TRIGGER[triggerTone]}
       >
         {trigger}
       </button>
@@ -87,6 +100,12 @@ export function CheckMenu<G extends string>({
               <div key={group.id} className="min-w-0 flex-1">
                 {onToggleGroup === undefined ? (
                   <div className={`${GROUP_TITLE} text-muted`}>{groupTitle(group.id)}</div>
+                ) : group.disabled === true ? (
+                  // Greyed, not clickable; an empty mark keeps the title aligned with the others.
+                  <div className={`${GROUP_TITLE} flex items-center gap-2 text-muted`}>
+                    <Mark mark="unchecked" />
+                    {groupTitle(group.id)}
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -104,6 +123,7 @@ export function CheckMenu<G extends string>({
                     key={item.id}
                     label={itemLabel(item.id)}
                     checked={item.checked}
+                    disabled={item.disabled}
                     onClick={() => onToggleItem(item.id)}
                   />
                 ))}
@@ -122,21 +142,34 @@ export function CheckMenu<G extends string>({
 type CheckRowProps = {
   label: string;
   checked: boolean;
+  /** Greyed and not clickable. */
+  disabled?: boolean;
   onClick: () => void;
 };
 
+/** Look of a row: checked, unchecked, or disabled (greyed, no hover background). */
+function rowTone(checked: boolean, disabled: boolean): string {
+  if (disabled) {
+    return "cursor-default text-muted opacity-55";
+  }
+  return `hover:bg-accent-soft ${checked ? "font-medium text-text" : "text-secondary"}`;
+}
+
 /** One row: the mark, then the label. Exported for rows outside the columns ("Unlabelled"). */
-export function CheckRow({ label, checked, onClick }: CheckRowProps) {
+export function CheckRow({ label, checked, disabled = false, onClick }: CheckRowProps) {
   return (
     <button
       type="button"
       role="checkbox"
       aria-checked={checked}
+      // disabled: the browser ignores clicks and screen readers announce it as unavailable
+      disabled={disabled}
       onClick={onClick}
       // -ml-1.5 with px-1.5: the hover background goes past the column, the mark stays aligned
-      className={`-ml-1.5 flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] hover:bg-accent-soft ${
-        checked ? "font-medium text-text" : "text-secondary"
-      }`}
+      className={`-ml-1.5 flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] ${rowTone(
+        checked,
+        disabled,
+      )}`}
     >
       <Mark mark={checked ? "checked" : "unchecked"} />
       {label}

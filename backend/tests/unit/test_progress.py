@@ -70,9 +70,9 @@ def test_a_point_carries_the_analysis_of_its_run(engine: Engine) -> None:
     assert point.ef == analysis.ef
     assert point.decoupling_pct == analysis.decoupling_pct
     assert point.reliability == analysis.reliability
-    assert point.avg_speed_mps == pytest.approx(EASY)
+    assert point.avg_pace_s_per_km == pytest.approx(1000 / EASY)
     assert point.avg_hr == pytest.approx(145)
-    assert point.ef == pytest.approx(point.avg_speed_mps * 60 / point.avg_hr)
+    assert point.ef == pytest.approx(1000 / point.avg_pace_s_per_km * 60 / point.avg_hr)
 
 
 # --- 4-week average (science.md §12.1) ------------------------------------------------------

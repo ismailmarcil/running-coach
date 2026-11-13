@@ -5,7 +5,7 @@ import { useState } from "react";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { FIXED_PRESETS, type Period, type Preset } from "@/domain/period";
 import type { TypeFilter } from "@/domain/type-filter";
-import { useOverviewNavigation } from "@/hooks/useOverviewNavigation";
+import { usePeriodFilterNavigation } from "@/hooks/usePeriodFilterNavigation";
 import { useT } from "@/hooks/useT";
 
 type PeriodSelectorProps = {
@@ -13,12 +13,14 @@ type PeriodSelectorProps = {
   current: Period;
   /** Type filter read from the URL: kept as is when the period changes. */
   filter: TypeFilter;
+  /** Prefix of the filter's parameters: "" on the Overview, "ef_" on the Progress page. */
+  filterPrefix?: string;
 };
 
 /** Presets 4W / 12W / 6M / 1Y, or Custom with two dates. Every choice goes into the URL. */
-export function PeriodSelector({ current, filter }: PeriodSelectorProps) {
+export function PeriodSelector({ current, filter, filterPrefix = "" }: PeriodSelectorProps) {
   const t = useT();
-  const navigate = useOverviewNavigation();
+  const navigate = usePeriodFilterNavigation(filterPrefix);
   // State kept in the browser between two renders: are the date fields shown, and their values.
   const [showDates, setShowDates] = useState(current.preset === "custom");
   const [from, setFrom] = useState(current.from);

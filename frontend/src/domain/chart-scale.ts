@@ -7,6 +7,14 @@ const STEPS = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 /** Round step sizes for durations in seconds, shown as m:ss (pace axis): 0:05, 0:10, 0:15... */
 export const CLOCK_STEPS = [5, 10, 15, 20, 30, 60, 120, 300, 600];
 
+/** Round step sizes for small values around 1, shown with 2 decimals (EF axis): 0.01, 0.02... */
+export const FINE_STEPS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1];
+
+/** Gaps between two labels of a date axis, in days: 1 day, 2 days, 1 week, 2 weeks... */
+const DAY_STEPS = [1, 2, 7, 14, 28, 56, 91, 182, 364];
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 /** Y axis from 0 to `max`, graduated every `step`. */
 export type AxisScale = {
   max: number;
@@ -108,4 +116,72 @@ export function scaleX(index: number, count: number, left: number, right: number
     return (left + right) / 2;
   }
   return left + (index * (right - left)) / (count - 1);
+}
+
+/**
+ * Calendar date -> x coordinate, on an axis that runs from `from` (at `left`) to `to` (at
+ * `right`), all as "YYYY-MM-DD". Unlike scaleX, the position follows the real date: two
+ * items one week apart are twice as far as two items 3.5 days apart. `from` = `to`: centered.
+ */
+export function scaleXByDate(
+  date: string,
+  from: string,
+  to: string,
+  left: number,
+  right: number,
+): number {
+  const span = dayNumber(to) - dayNumber(from);
+  if (span === 0) {
+    return (left + right) / 2;
+  }
+  return left + ((dayNumber(date) - dayNumber(from)) / span) * (right - left);
+}
+
+/**
+ * Dates to label under a date axis from `from` to `to`: `from`, then every n days, n being
+ * the smallest gap of DAY_STEPS (1 day, 2 days, 1 week, 2 weeks...) that gives at most
+ * `maxCount` labels. The chart derives `maxCount` from its width in px.
+ */
+export function dateTicks(from: string, to: string, maxCount: number): string[] {
+  const start = dayNumber(from);
+  const span = dayNumber(to) - start;
+  const step =
+    DAY_STEPS.find((candidate) => Math.floor(span / candidate) + 1 <= maxCount) ??
+    DAY_STEPS[DAY_STEPS.length - 1];
+  const count = Math.floor(span / step) + 1;
+  return Array.from({ length: count }, (_, k) => isoDate(start + k * step));
+}
+
+/**
+ * Consecutive non-null values, as separate runs: [a, b, null, c, null, null, d, e] ->
+ * [[a, b], [c], [d, e]]. One line per run: a line drawn through them would cross the gaps
+ * (where the API gives no value) as if there were values.
+ */
+export function splitAtNulls<T>(values: readonly (T | null)[]): T[][] {
+  const runs: T[][] = [];
+  let current: T[] = [];
+  for (const value of values) {
+    if (value === null) {
+      if (current.length > 0) runs.push(current);
+      current = [];
+    } else {
+      current.push(value);
+    }
+  }
+  if (current.length > 0) runs.push(current);
+  return runs;
+}
+
+/**
+ * "YYYY-MM-DD" -> number of days since 1970-01-01. Read as a UTC date on purpose: no time
+ * zone, no daylight saving change, so two dates always differ by a whole number of days.
+ */
+function dayNumber(isoDate: string): number {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return Date.UTC(year, month - 1, day) / MS_PER_DAY;
+}
+
+/** The inverse of dayNumber: days since 1970-01-01 -> "YYYY-MM-DD". */
+function isoDate(dayNumber: number): string {
+  return new Date(dayNumber * MS_PER_DAY).toISOString().slice(0, 10);
 }

@@ -4,7 +4,7 @@ import { PeriodSelector } from "@/components/period/PeriodSelector";
 import { TypeFilter, TypeFilterTitleSuffix } from "@/components/period/TypeFilter";
 import { WeeklyChart } from "@/components/weekly/WeeklyChart";
 import { DEFAULT_PERIOD_PRESET } from "@/config";
-import { resolvePeriod } from "@/domain/period";
+import { resolvePeriod, toSearchParams } from "@/domain/period";
 import { toQueryString } from "@/domain/query-string";
 import { resolveTypeFilter } from "@/domain/type-filter";
 import { listActivities } from "@/services/activities.service";
@@ -27,6 +27,8 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
 
   return (
     <PageLayout
+      // The "Overview · Progress" links keep the period, not the type filter.
+      nav={{ active: "overview", periodQuery: toSearchParams(period) }}
       header={
         <>
           <TypeFilter current={filter} catalogue={catalogue} period={period} />

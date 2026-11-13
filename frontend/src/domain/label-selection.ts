@@ -11,28 +11,38 @@ export type CatalogueLabel<F extends string = string> = {
 /** Mark of a family header: every label checked, some of them, or none (ARIA tri-state). */
 export type FamilyCheck = "checked" | "partial" | "unchecked";
 
-/** One column of the menu: a family (`id`), its header mark, and its labels (`id` = code). */
+/**
+ * One column of the menu: a family (`id`), its header mark, and its labels (`id` = code).
+ * `disabled`: the family, and all its labels, are greyed and cannot be checked.
+ */
 export type MenuGroup<F extends string> = {
   id: F;
   mark: FamilyCheck;
-  items: { id: string; checked: boolean }[];
+  disabled: boolean;
+  items: { id: string; checked: boolean; disabled: boolean }[];
 };
 
 /**
  * Columns of the menu: one per family, in the order the families first appear in the
  * catalogue (which is sorted by display order), each label under its family.
+ * `disabledFamilies`: families that do not apply here, greyed (the EF card uses aerobic runs
+ * only: its menu greys the non-aerobic family). A greyed label keeps its check if the URL
+ * has it: nothing is unchecked behind the user's back.
  */
 export function menuGroups<F extends string>(
   catalogue: readonly CatalogueLabel<F>[],
   selected: readonly string[],
+  disabledFamilies: readonly string[] = [],
 ): MenuGroup<F>[] {
   const families = [...new Set(catalogue.map((label) => label.family))]; // a Set keeps first-seen order
   return families.map((family) => {
     const codes = catalogue.filter((label) => label.family === family).map((label) => label.code);
+    const disabled = disabledFamilies.includes(family);
     return {
       id: family,
       mark: familyCheck(codes, selected),
-      items: codes.map((code) => ({ id: code, checked: selected.includes(code) })),
+      disabled,
+      items: codes.map((code) => ({ id: code, checked: selected.includes(code), disabled })),
     };
   });
 }

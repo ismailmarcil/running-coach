@@ -115,7 +115,11 @@ export interface paths {
         };
         /**
          * List Ef
-         * @description EF of the eligible runs between two local dates (both included), oldest first.
+         * @description EF of the eligible runs between two local dates (both included), oldest first,
+         *     with the 4-week average and the overall trend (Progress page).
+         *
+         *     Label filter as in /activities; it also applies to the runs before the period that
+         *     feed the 4-week average.
          */
         get: operations["list_ef_api_analysis_ef_get"];
         put?: never;
@@ -250,7 +254,7 @@ export interface components {
         DecouplingVerdict: "negative" | "stable" | "drift";
         /**
          * EfPoint
-         * @description One eligible run in the EF series.
+         * @description One eligible run in the EF series, with what the chart tooltip shows.
          */
         EfPoint: {
             /** Activity Id */
@@ -260,8 +264,16 @@ export interface components {
              * Format: date
              */
             local_date: string;
+            /** Title */
+            title: string;
             /** Ef */
             ef: number;
+            /** Decoupling Pct */
+            decoupling_pct: number | null;
+            /** Avg Pace S Per Km */
+            avg_pace_s_per_km: number;
+            /** Avg Hr */
+            avg_hr: number;
             reliability: components["schemas"]["Reliability"];
             /** Trend Ef */
             trend_ef: number | null;
@@ -275,10 +287,17 @@ export interface components {
             algorithm_version: string;
             /** Points */
             points: components["schemas"]["EfPoint"][];
+            /** Run Count */
+            run_count: number;
             /** Eligible Count */
             eligible_count: number;
+            trend_line: components["schemas"]["TrendLine"] | null;
+            /** Change Pct */
+            change_pct: number | null;
             /** Min Runs For Trend */
             min_runs_for_trend: number;
+            /** Min Trend Span Days */
+            min_trend_span_days: number;
             /** Has Trend */
             has_trend: boolean;
         };
@@ -362,6 +381,29 @@ export interface components {
          * @enum {string}
          */
         Reliability: "high" | "medium" | "low";
+        /**
+         * TrendLine
+         * @description Overall trend (science.md §12.2): the Theil-Sen line at the first and the last run.
+         *
+         *     The EF values are those of the line, not of the runs. The front draws a straight
+         *     segment between the two ends.
+         */
+        TrendLine: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /** Start Ef */
+            start_ef: number;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** End Ef */
+            end_ef: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -573,6 +615,8 @@ export interface operations {
             query: {
                 from: string;
                 to: string;
+                labels?: string[] | null;
+                unlabelled?: boolean;
             };
             header?: never;
             path?: never;
