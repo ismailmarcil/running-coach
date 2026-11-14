@@ -247,7 +247,9 @@ function RunTooltip({ point }: { point: EfPoint }) {
   return (
     <div className="min-w-[170px]">
       <div className="font-medium">{formatDate(point.local_date, locale)}</div>
-      <div className="mb-1.5 text-secondary">{point.title}</div>
+      <div className="mb-1.5 text-secondary">
+        {point.name ?? t("activity.defaultName", { date: formatShortDate(point.local_date, locale) })}
+      </div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 text-secondary">
         {rows.map(([label, value]) => (
           <Row key={label} label={label} value={value} />

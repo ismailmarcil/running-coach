@@ -1,4 +1,4 @@
-"""Unit tests for the run labels service (F10, analytics/labels.py).
+"""Unit tests for the run labels service (F10, analytics/services/labels.py).
 
 In-memory database built by the migrations, so the catalogue is the real one (15 labels).
 Runs are inserted without laps: only their identity matters here.
@@ -11,8 +11,8 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.analytics.models import ActivityLabels
+from coach.analytics.services.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
 from coach.domain.models import LabelFamily, ParsedActivity

@@ -1,4 +1,4 @@
-// One run (design.md §5): date, title, then distance, time, pace and average HR.
+// One run (design.md §5): date, name (Garmin Connect, else "Run on Oct 26"), then distance, time, pace and average HR.
 // Two variants of the same card:
 // - "list" (Overview): the whole card links to the run's page, values in a 2 × 2 grid;
 // - "header" (Activity page): date and time, larger title, the 4 values on one line, no link.
@@ -16,6 +16,7 @@ import {
   formatDuration,
   formatHeartRate,
   formatPace,
+  formatShortDate,
 } from "@/domain/format";
 import { getLocale, getT } from "@/i18n/server";
 import type { Activity } from "@/lib/api/types";
@@ -42,7 +43,8 @@ export function ActivityCard({ activity, variant = "list", linkSearch = "" }: Ac
           : formatDate(activity.start_time_local, locale)}
       </div>
       <h2 className={`mt-0.5 mb-2 font-medium ${isHeader ? "text-lg" : "text-sm"}`}>
-        {activity.title}
+        {activity.name ??
+          t("activity.defaultName", { date: formatShortDate(activity.start_time_local, locale) })}
       </h2>
       {/* sm: from 640 px wide; below, the header keeps the 2 × 2 grid */}
       <div className={`grid grid-cols-2 gap-1.5 ${isHeader ? "sm:grid-cols-4" : ""}`}>

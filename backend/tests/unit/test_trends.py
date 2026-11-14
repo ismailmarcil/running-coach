@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from coach.analytics.trends import change_pct, rolling_mean, theil_sen
+from coach.analytics.science.trends import change_pct, rolling_mean, theil_sen
 
 DAY_0 = date(2026, 10, 1)
 

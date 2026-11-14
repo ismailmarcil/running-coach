@@ -10,8 +10,8 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics import profile
 from coach.analytics.models import HrMaxProfile
+from coach.analytics.services import profile
 from coach.db.engine import make_engine
 from coach.db.tables import ActivityRow, Base
 

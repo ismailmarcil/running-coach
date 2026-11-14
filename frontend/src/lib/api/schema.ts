@@ -187,8 +187,8 @@ export interface components {
         ActivityCard: {
             /** Id */
             id: number;
-            /** Title */
-            title: string;
+            /** Name */
+            name: string | null;
             /**
              * Start Time Local
              * Format: date-time
@@ -268,8 +268,8 @@ export interface components {
              * Format: date
              */
             local_date: string;
-            /** Title */
-            title: string;
+            /** Name */
+            name: string | null;
             /** Ef */
             ef: number;
             /** Decoupling Pct */

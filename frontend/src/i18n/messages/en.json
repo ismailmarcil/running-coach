@@ -22,6 +22,7 @@
   "chart.currentWeek": "(current week)",
   "chart.fullWeeks": "Weekly totals include full weeks.",
   "chart.titleFilter": " · {filter}",
+  "activity.defaultName": "Run on {date}",
   "activity.distance": "Distance",
   "activity.time": "Time",
   "activity.pace": "Pace",

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.api.main import create_app
 from coach.db.engine import make_engine, upgrade_schema
 from coach.ingestion.process import process
@@ -48,7 +48,7 @@ def test_list_returns_the_cards_of_the_period_newest_first(client: TestClient) -
     ]
     assert set(cards[0]) == {
         "id",
-        "title",
+        "name",
         "start_time_local",
         "distance_m",
         "duration_s",
@@ -269,7 +269,7 @@ def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
         assert set(point) == {
             "activity_id",
             "local_date",
-            "title",
+            "name",
             "ef",
             "decoupling_pct",
             "avg_pace_s_per_km",

@@ -12,7 +12,7 @@ import typer
 import uvicorn
 from sqlalchemy.orm import Session
 
-from coach.analytics import profile
+from coach.analytics.services import profile
 from coach.api.main import create_app
 from coach.config import Settings
 from coach.db.engine import make_engine, upgrade_schema

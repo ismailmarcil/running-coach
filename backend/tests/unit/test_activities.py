@@ -1,7 +1,7 @@
-"""Unit tests for the activity card and per-lap detail (F4, analytics/activities.py).
+"""Unit tests for the activity card and per-lap detail (F4, analytics/services/activities.py).
 
 Two kinds of tests:
-- the pure helpers (title, pace, local time), without database;
+- the pure helpers (pace, local time), without database;
 - the services, on an in-memory database filled by `process` from the real fixtures,
   checked against the values shown by Garmin Connect. The database is built by the
   migrations, so the label catalogue (F10) is there.
@@ -16,14 +16,13 @@ import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from coach.analytics.activities import (
+from coach.analytics.services.activities import (
     _pace,
     _to_local,
-    display_title,
     get_activity_detail,
     list_activity_cards,
 )
-from coach.analytics.labels import set_activity_labels
+from coach.analytics.services.labels import set_activity_labels
 from coach.db.engine import make_engine, upgrade_schema
 from coach.db.tables import ActivityRow
 from coach.ingestion.process import process
@@ -62,15 +61,6 @@ def id_of(engine: Engine, external_id: str) -> int:
 
 
 # ---- pure helpers ----
-
-
-def test_title_is_the_garmin_name_when_present() -> None:
-    assert display_title("Sortie longue", date(2026, 5, 25)) == "Sortie longue"
-
-
-@pytest.mark.parametrize("name", [None, ""])
-def test_title_defaults_to_the_local_date(name: str | None) -> None:
-    assert display_title(name, date(2026, 5, 25)) == "Course du 25/05/2026"
 
 
 def test_pace_is_duration_over_distance_in_seconds_per_km() -> None:
@@ -120,7 +110,7 @@ def test_card_matches_garmin_connect(engine: Engine) -> None:
     with Session(engine) as session:
         (card,) = list_activity_cards(session, date(2026, 5, 25), date(2026, 5, 25))
 
-    assert card.title == "Course du 25/05/2026"
+    assert card.name is None
     assert card.start_time_local == datetime(2026, 5, 25, 22, 10, 27)
     assert card.distance_m == pytest.approx(4999.09, abs=0.01)
     assert card.duration_s == pytest.approx(1933.26, abs=0.01)
@@ -128,11 +118,11 @@ def test_card_matches_garmin_connect(engine: Engine) -> None:
     assert card.avg_hr == 174
 
 
-def test_card_title_uses_the_garmin_connect_name(engine: Engine) -> None:
+def test_card_name_is_the_garmin_connect_name(engine: Engine) -> None:
     with Session(engine) as session:
         (card,) = list_activity_cards(session, date(2025, 12, 31), date(2025, 12, 31))
 
-    assert card.title == "Rabat Course à pied"
+    assert card.name == "Rabat Course à pied"
 
 
 # ---- get_activity_detail ----

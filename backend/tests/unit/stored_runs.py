@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics.labels import set_activity_labels
+from coach.analytics.services.labels import set_activity_labels
 from coach.db.engine import make_engine, upgrade_schema
 from coach.db.tables import ActivityRow, LapRow
 

@@ -1,4 +1,4 @@
-"""Unit tests for the EF service of one run (F9, analytics/analysis.py): database ->
+"""Unit tests for the EF service of one run (F9, analytics/services/analysis.py): database ->
 ef-1 -> read models.
 
 Hand-built runs in an in-memory database (stored_runs.py). The rules of ef-1 themselves
@@ -13,11 +13,11 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 from stored_runs import EASY, FROM, LAP_S, WATCH_HR_MAX, add_run, ef_at, label, new_engine
 
-from coach.analytics import profile
-from coach.analytics.analysis import get_activity_analysis
-from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.analytics.models import ActivityAnalysis
-from coach.analytics.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.services import profile
+from coach.analytics.services.analysis import get_activity_analysis
 
 PARAMS = DEFAULT_PARAMETERS
 

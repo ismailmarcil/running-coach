@@ -123,11 +123,6 @@ def _monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def display_title(name: str | None, local_date: date) -> str:
-    """Garmin Connect name, else a default built from the local date. Also used by progress.py."""
-    return name or f"Course du {local_date:%d/%m/%Y}"
-
-
 def _pace(duration_s: float, distance_m: float) -> float | None:
     """Average pace in s/km, None when there is no distance (avoids a division by 0)."""
     if distance_m <= 0:
@@ -138,7 +133,7 @@ def _pace(duration_s: float, distance_m: float) -> float | None:
 def _to_card(row: ActivityRow) -> ActivityCard:
     return ActivityCard(
         id=row.id,
-        title=display_title(row.name, row.local_date),
+        name=row.name or None,  # "" in the Garmin JSON: no name either
         start_time_local=row.start_time_local,
         distance_m=row.distance_m,
         duration_s=row.timer_time_s,

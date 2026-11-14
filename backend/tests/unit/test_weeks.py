@@ -1,4 +1,4 @@
-"""Unit tests for the weekly summary (F5, analytics/activities.py).
+"""Unit tests for the weekly summary (F5, analytics/services/activities.py).
 
 Runs are inserted with chosen local and UTC times (no FIT needed), so each spec
 criterion gets exactly the case it describes. `today` is fixed: no dependency on the
@@ -12,12 +12,12 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics.activities import (
+from coach.analytics.models import WeekSummary
+from coach.analytics.services.activities import (
     DEFAULT_WEEK_COUNT,
     default_week_period,
     list_week_summaries,
 )
-from coach.analytics.models import WeekSummary
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
 from coach.domain.models import ParsedActivity

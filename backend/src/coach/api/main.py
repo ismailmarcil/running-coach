@@ -12,14 +12,6 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from coach.analytics.activities import (
-    default_week_period,
-    get_activity_detail,
-    list_activity_cards,
-    list_week_summaries,
-)
-from coach.analytics.analysis import get_activity_analysis
-from coach.analytics.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.analytics.models import (
     ActivityAnalysis,
     ActivityCard,
@@ -29,8 +21,16 @@ from coach.analytics.models import (
     Label,
     WeekList,
 )
-from coach.analytics.parameters import DEFAULT_PARAMETERS
-from coach.analytics.progress import get_ef_series
+from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.services.activities import (
+    default_week_period,
+    get_activity_detail,
+    list_activity_cards,
+    list_week_summaries,
+)
+from coach.analytics.services.analysis import get_activity_analysis
+from coach.analytics.services.labels import UnknownLabelError, list_labels, set_activity_labels
+from coach.analytics.services.progress import get_ef_series
 
 router = APIRouter(prefix="/api")
 

@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from coach.analytics.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.domain.models import LabelFamily
 
 
@@ -18,7 +18,7 @@ class ActivityCard(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     id: int  # database id: used in /api/activities/{id}, may change after a rebuild
-    title: str  # Garmin Connect name, else "Course du <local date>"
+    name: str | None  # Garmin Connect name; None: the front shows a default from the date
     start_time_local: datetime  # naive wall-clock time where the run took place
     distance_m: float
     duration_s: float  # timer time: pauses excluded
@@ -155,7 +155,7 @@ class EfPoint(BaseModel):
 
     activity_id: int
     local_date: date
-    title: str  # same title as the activity card
+    name: str | None  # Garmin Connect name, as on the activity card
     ef: float
     decoupling_pct: float | None  # None when the portion has a single lap
     # Pace and HR of the analysed portion, not of the whole run. Pace in s/km, as on the

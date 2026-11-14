@@ -1,4 +1,5 @@
-"""Unit tests for the EF over a period (Progress page, analytics/progress.py, science.md §12).
+"""Unit tests for the EF over a period (Progress page, science.md §12):
+analytics/services/progress.py.
 
 Hand-built runs in an in-memory database (stored_runs.py). The formulas (4-week average,
 Theil-Sen, change in %) are tested in test_trends.py; here, what matters is which runs
@@ -13,10 +14,10 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 from stored_runs import EASY, FROM, LAP_S, TO, add_run, ef_at, label, new_engine
 
-from coach.analytics.analysis import get_activity_analysis
 from coach.analytics.models import EfSeries
-from coach.analytics.parameters import DEFAULT_PARAMETERS
-from coach.analytics.progress import get_ef_series
+from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.services.analysis import get_activity_analysis
+from coach.analytics.services.progress import get_ef_series
 
 PARAMS = DEFAULT_PARAMETERS
 
@@ -57,7 +58,7 @@ def test_a_point_carries_the_analysis_of_its_run(engine: Engine) -> None:
     # A warm-up lap before 4 laps at 6:00 /km and 145 bpm: the run totals (6:36 /km on
     # average, 140 bpm) differ from the portion's, which the point must give.
     run_id = add_run(engine, FROM, hr=145, lap_count=4, warm_up=True, name="Sortie facile")
-    add_run(engine, day(1))  # no name: the default title of the cards
+    add_run(engine, day(1))  # no name: None, the front shows a default
 
     with Session(engine) as session:
         analysis = get_activity_analysis(session, run_id, PARAMS)
@@ -65,8 +66,8 @@ def test_a_point_carries_the_analysis_of_its_run(engine: Engine) -> None:
 
     assert analysis is not None
     assert analysis.portion is not None and analysis.portion.first_lap == 2
-    assert point.title == "Sortie facile"
-    assert unnamed.title == "Course du 02/10/2026"
+    assert point.name == "Sortie facile"
+    assert unnamed.name is None
     assert point.ef == analysis.ef
     assert point.decoupling_pct == analysis.decoupling_pct
     assert point.reliability == analysis.reliability

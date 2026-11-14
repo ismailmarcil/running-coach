@@ -1,5 +1,5 @@
 """EF over a period (science.md §12), the service of the Progress page: database rows ->
-analysis of each run (analysis.py) -> trends (trends.py) -> read models.
+analysis of each run (analysis.py) -> trends (science/trends.py) -> read models.
 
 Computed on demand at each call, never stored. This module decides what is shown: which
 runs count, and when the overall trend has enough runs to be drawn. The caller provides
@@ -11,12 +11,11 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from coach.analytics.activities import display_title
-from coach.analytics.analysis import analyse_stored_run
-from coach.analytics.ef import RunAnalysis
 from coach.analytics.models import EfPoint, EfSeries, TrendLine
-from coach.analytics.parameters import EfParameters
-from coach.analytics.trends import change_pct, rolling_mean, theil_sen
+from coach.analytics.science.ef import RunAnalysis
+from coach.analytics.science.parameters import EfParameters
+from coach.analytics.science.trends import change_pct, rolling_mean, theil_sen
+from coach.analytics.services.analysis import analyse_stored_run
 from coach.db import repositories
 from coach.db.tables import ActivityRow
 
@@ -100,7 +99,7 @@ def _to_point(row: ActivityRow, ef: float, analysis: RunAnalysis, mean: float | 
     return EfPoint(
         activity_id=row.id,
         local_date=row.local_date,
-        title=display_title(row.name, row.local_date),
+        name=row.name or None,  # "" in the Garmin JSON: no name either
         ef=ef,
         decoupling_pct=analysis.decoupling_pct,
         # An eligible run has an EF, hence a known speed above 0: no division by zero.
