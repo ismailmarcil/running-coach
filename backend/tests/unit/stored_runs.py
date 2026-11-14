@@ -4,8 +4,8 @@ Flat laps of 10 min at 6:00 /km, so each EF is easy to check by hand (EF = speed
 m/min / HR). The first 10 min are the warm-up removed by ef-1 (science.md §5): with laps
 of 10 min, the first lap is removed whole and the portion starts at lap 2.
 
-Not a test file (no `test_` prefix): pytest imports it like any module,
-because tests/unit is on sys.path (no __init__.py, default "prepend" import mode).
+Not a test file (no `test_` prefix): imported like any module, because tests/unit is
+put on sys.path by `pythonpath` in pyproject.toml.
 """
 
 from datetime import UTC, date, datetime, timedelta

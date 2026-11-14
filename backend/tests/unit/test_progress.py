@@ -12,12 +12,12 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
-from stored_runs import EASY, FROM, LAP_S, TO, add_run, ef_at, label, new_engine
 
 from coach.analytics.models import EfSeries
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services.analysis import get_activity_analysis
 from coach.analytics.services.progress import get_ef_series
+from stored_runs import EASY, FROM, LAP_S, TO, add_run, ef_at, label, new_engine
 
 PARAMS = DEFAULT_PARAMETERS
 

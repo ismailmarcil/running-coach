@@ -28,9 +28,13 @@ coach = "coach.cli:app"
 testpaths = ["tests"]
 addopts = "-m 'not integration'"
 markers = ["integration: appelle le vrai compte Garmin (lancement manuel)"]
+# Shared test helpers (stored_runs.py) are imported as top-level modules.
+pythonpath = ["tests/unit"]
 
 [tool.ruff]
 line-length = 100
+# First-party code, for the import order: the package, and the test helpers.
+src = ["src", "tests/unit"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

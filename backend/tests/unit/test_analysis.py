@@ -11,13 +11,13 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
-from stored_runs import EASY, FROM, LAP_S, WATCH_HR_MAX, add_run, ef_at, label, new_engine
 
 from coach.analytics.models import ActivityAnalysis
 from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services import profile
 from coach.analytics.services.analysis import get_activity_analysis
+from stored_runs import EASY, FROM, LAP_S, WATCH_HR_MAX, add_run, ef_at, label, new_engine
 
 PARAMS = DEFAULT_PARAMETERS
 

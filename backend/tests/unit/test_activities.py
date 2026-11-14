@@ -1,7 +1,7 @@
 """Unit tests for the activity card and per-lap detail (F4, analytics/services/activities.py).
 
 Two kinds of tests:
-- the pure helpers (pace, local time), without database;
+- the pure helpers (local time), without database;
 - the services, on an in-memory database filled by `process` from the real fixtures,
   checked against the values shown by Garmin Connect. The database is built by the
   migrations, so the label catalogue (F10) is there.
@@ -17,7 +17,6 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from coach.analytics.services.activities import (
-    _pace,
     _to_local,
     get_activity_detail,
     list_activity_cards,
@@ -61,14 +60,6 @@ def id_of(engine: Engine, external_id: str) -> int:
 
 
 # ---- pure helpers ----
-
-
-def test_pace_is_duration_over_distance_in_seconds_per_km() -> None:
-    assert _pace(duration_s=1650.0, distance_m=5000.0) == 330.0  # 5:30 /km
-
-
-def test_pace_is_none_without_distance() -> None:
-    assert _pace(duration_s=300.0, distance_m=0.0) is None
 
 
 def test_to_local_applies_the_offset_and_drops_the_timezone() -> None:

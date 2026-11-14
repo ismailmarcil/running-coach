@@ -15,6 +15,7 @@ from coach.analytics.models import (
     WeekList,
     WeekSummary,
 )
+from coach.analytics.science.pace import pace_s_per_km
 from coach.db import repositories
 from coach.db.tables import ActivityRow, LapRow
 
@@ -123,13 +124,6 @@ def _monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def _pace(duration_s: float, distance_m: float) -> float | None:
-    """Average pace in s/km, None when there is no distance (avoids a division by 0)."""
-    if distance_m <= 0:
-        return None
-    return duration_s / distance_m * 1000
-
-
 def _to_card(row: ActivityRow) -> ActivityCard:
     return ActivityCard(
         id=row.id,
@@ -137,7 +131,7 @@ def _to_card(row: ActivityRow) -> ActivityCard:
         start_time_local=row.start_time_local,
         distance_m=row.distance_m,
         duration_s=row.timer_time_s,
-        avg_pace_s_per_km=_pace(row.timer_time_s, row.distance_m),
+        avg_pace_s_per_km=pace_s_per_km(row.distance_m, row.timer_time_s),
         avg_hr=row.avg_hr,
     )
 
@@ -151,7 +145,7 @@ def _to_lap_summary(
         end_time_local=_to_local(lap.end_time_utc, utc_offset),
         distance_m=lap.distance_m,
         duration_s=lap.timer_time_s,
-        avg_pace_s_per_km=_pace(lap.timer_time_s, lap.distance_m),
+        avg_pace_s_per_km=pace_s_per_km(lap.distance_m, lap.timer_time_s),
         avg_hr=lap.avg_hr,
         max_hr=lap.max_hr,
         trigger=lap.trigger,

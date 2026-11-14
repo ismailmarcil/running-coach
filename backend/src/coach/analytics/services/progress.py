@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import EfPoint, EfSeries, TrendLine
-from coach.analytics.science.ef import RunAnalysis
+from coach.analytics.science.ef import EligibleRun, eligible_run
 from coach.analytics.science.parameters import EfParameters
 from coach.analytics.science.trends import change_pct, rolling_mean, theil_sen
 from coach.analytics.services.analysis import analyse_stored_run
@@ -42,27 +42,27 @@ def get_ef_series(
     labels_by_id = repositories.labels_by_activity(session, [row.id for row in rows])
 
     # Eligible = analysable, whatever the reliability. Rows are newest first: reversed.
-    eligible: list[tuple[ActivityRow, float, RunAnalysis]] = []
+    eligible: list[tuple[ActivityRow, EligibleRun]] = []
     for row in reversed(rows):
         analysis = analyse_stored_run(row, labels_by_id.get(row.id, []), entered_hr_max, params)
         if analysis.ef is not None:
-            eligible.append((row, analysis.ef, analysis))
+            eligible.append((row, eligible_run(analysis)))
 
     means = rolling_mean(
-        [(row.local_date, ef) for row, ef, _ in eligible],
+        [(row.local_date, run.ef) for row, run in eligible],
         params.trend_window_days,
         params.min_runs_in_window,
     )
     in_period = [
-        (row, ef, analysis, mean)
-        for (row, ef, analysis), mean in zip(eligible, means, strict=True)
+        (row, run, mean)
+        for (row, run), mean in zip(eligible, means, strict=True)
         if row.local_date >= date_from
     ]
-    trend_line = _trend_line([(row.local_date, ef) for row, ef, _, _ in in_period], params)
+    trend_line = _trend_line([(row.local_date, run.ef) for row, run, _ in in_period], params)
     change = None if trend_line is None else change_pct(trend_line.start_ef, trend_line.end_ef)
     return EfSeries(
         algorithm_version=params.algorithm_version,
-        points=[_to_point(row, ef, analysis, mean) for row, ef, analysis, mean in in_period],
+        points=[_to_point(row, run, mean) for row, run, mean in in_period],
         run_count=sum(1 for row in rows if row.local_date >= date_from),
         eligible_count=len(in_period),
         trend_line=trend_line,
@@ -95,18 +95,17 @@ def _trend_line(points: Sequence[tuple[date, float]], params: EfParameters) -> T
     )
 
 
-def _to_point(row: ActivityRow, ef: float, analysis: RunAnalysis, mean: float | None) -> EfPoint:
+def _to_point(row: ActivityRow, run: EligibleRun, mean: float | None) -> EfPoint:
     return EfPoint(
         activity_id=row.id,
         local_date=row.local_date,
         name=row.name or None,  # "" in the Garmin JSON: no name either
-        ef=ef,
-        decoupling_pct=analysis.decoupling_pct,
-        # An eligible run has an EF, hence a known speed above 0: no division by zero.
-        avg_pace_s_per_km=1000 / analysis.avg_speed_mps,
-        avg_hr=analysis.avg_hr,
-        portion_distance_m=analysis.portion.distance_m,
-        portion_duration_s=analysis.portion.duration_s,
-        reliability=analysis.reliability,
+        ef=run.ef,
+        decoupling_pct=run.decoupling_pct,
+        avg_pace_s_per_km=run.avg_pace_s_per_km,
+        avg_hr=run.avg_hr,
+        portion_distance_m=run.portion.distance_m,
+        portion_duration_s=run.portion.duration_s,
+        reliability=run.reliability,
         trend_ef=mean,
     )

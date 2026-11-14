@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from coach.analytics.science.pace import pace_s_per_km
 from coach.analytics.science.parameters import EfParameters
 from coach.domain.models import LabelFamily, Lap
 
@@ -103,6 +104,40 @@ class RunAnalysis:
     # None when not analysable.
     avg_speed_mps: float | None
     avg_hr: float | None
+
+
+@dataclass(frozen=True)
+class EligibleRun:
+    """The values of an analysable run, none of them None: what the EF series needs."""
+
+    ef: float
+    decoupling_pct: float | None  # None when the portion has a single lap
+    avg_pace_s_per_km: float  # of the portion, as avg_hr
+    avg_hr: float
+    portion: Portion
+    reliability: Reliability
+
+
+def eligible_run(analysis: RunAnalysis) -> EligibleRun:
+    """The non-None values of an analysable run; ValueError for a run that is not."""
+    portion = analysis.portion
+    pace = None if portion is None else pace_s_per_km(portion.distance_m, portion.duration_s)
+    if (
+        analysis.ef is None
+        or analysis.avg_hr is None
+        or portion is None
+        or pace is None
+        or analysis.reliability is None
+    ):
+        raise ValueError("run is not analysable: it has no EF, HR, portion, pace or reliability")
+    return EligibleRun(
+        ef=analysis.ef,
+        decoupling_pct=analysis.decoupling_pct,
+        avg_pace_s_per_km=pace,
+        avg_hr=analysis.avg_hr,
+        portion=portion,
+        reliability=analysis.reliability,
+    )
 
 
 # --- Segments --------------------------------------------------------------------------

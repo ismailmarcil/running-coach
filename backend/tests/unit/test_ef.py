@@ -19,6 +19,7 @@ from coach.analytics.science.ef import (
     choose_hr_max,
     decoupling_verdict,
     efficiency_factor,
+    eligible_run,
     find_portion,
     mean_abs_grade_pct,
     reliability,
@@ -331,6 +332,27 @@ def test_a_steady_run_is_analysable_with_high_reliability() -> None:
     assert result.flags == ()
     assert result.reliability == Reliability.HIGH
     assert result.algorithm_version == "ef-1"
+
+
+def test_an_eligible_run_gives_its_values_and_the_pace_of_its_portion() -> None:
+    result = analyse_run(steady_run(5), HR_MAX, None, FLAT, PARAMS)
+    run = eligible_run(result)
+
+    assert result.portion is not None
+    assert run.ef == result.ef
+    assert run.avg_hr == result.avg_hr
+    assert run.portion == result.portion
+    assert run.reliability == result.reliability
+    assert run.avg_pace_s_per_km == pytest.approx(
+        result.portion.duration_s / result.portion.distance_m * 1000
+    )
+
+
+def test_a_run_not_analysable_is_not_eligible() -> None:
+    result = analyse_run(steady_run(3), HR_MAX, None, FLAT, PARAMS)  # 18 min: too short
+
+    with pytest.raises(ValueError, match="not analysable"):
+        eligible_run(result)
 
 
 # --- Grade (science.md §8) -------------------------------------------------------------
