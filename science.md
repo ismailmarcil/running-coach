@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Draft v0.7 — 2026-11-13 (v0.7: trends over time, §12: 4-week average and Theil–Sen trend line; v0.6: calibration of `ef-1`: steadiness threshold lowered to 0.05, decoupling code `negative`). Algorithm version: `ef-1` (lap granularity, **in calibration**). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
+> Draft v0.8 — 2026-11-14 (v0.8: calibration of `ef-1`: warm-up removed, grade of the whole run from the elevation corrected by Garmin, `uneven_terrain` removed, flag `above_aerobic_ceiling`; v0.7: trends over time, §12: 4-week average and Theil–Sen trend line; v0.6: calibration of `ef-1`: steadiness threshold lowered to 0.05, decoupling code `negative`). Algorithm version: `ef-1` (lap granularity, **in calibration**). This document is the reference for every scientific analysis in the project: **an analysis is implemented only once it is defined here, and the code follows this definition exactly.**
 
 ## 1. Purpose and principles
 
@@ -25,7 +25,6 @@ All calculations work on **segments**, never directly on laps or on raw points. 
 | `distance_m` | Distance |
 | `avg_speed_mps` | Average speed |
 | `avg_hr` | Average heart rate, or none |
-| `ascent_m`, `descent_m` | Elevation gain and loss |
 
 - In `ef-1`, **one segment = one lap** recorded by the watch. Laps with a distance of 0 m (for example a double press of the lap button) are **dropped** before any calculation.
 - In a later version, one segment = one second of the resampled point series (§14).
@@ -35,15 +34,16 @@ The analysis receives the ordered list of segments of one run. It does not know 
 ### 2.2 Why laps first
 
 - Lap values (`lap` message of the FIT file) are **computed by the watch from all its measurements**. The points stored in the file (`record`) are often sparse: with *smart recording*, about one every 4–5 s. Lap averages are therefore of better quality than averages recomputed from points.
-- Laps are already parsed and stored: only elevation gain and loss must be added.
+- Laps are already parsed and stored.
 - The price is a coarser analysis: a lap usually lasts several minutes (1 km at 5:00 /km = 5 min).
 
 ### 2.3 Data used (`ef-1`)
 
 | Source | Fields | Use |
 |---|---|---|
-| FIT `lap` | `start_time`, `total_timer_time`, `total_distance`, `enhanced_avg_speed` (else `avg_speed`), `avg_heart_rate`, `total_ascent`, `total_descent` | One segment per lap |
+| FIT `lap` | `start_time`, `total_timer_time`, `total_distance`, `enhanced_avg_speed` (else `avg_speed`), `avg_heart_rate` | One segment per lap |
 | FIT `session` | `sub_sport` | Treadmill detection |
+| Garmin summary (JSON saved next to the FIT) | `elevationGain`, `elevationLoss`, read **only when `isElevationCorrected` is true** | Grade of the whole run (§8) |
 | FIT `time_in_zone` | `max_heart_rate` (HRmax set in the watch on the day of the run) | Aerobic heart-rate ceiling, when the user has entered no value (§3) |
 | User setting | HRmax entered by the user (§3) | Aerobic heart-rate ceiling |
 | Run labels | Labels chosen by the user (§4) | Eligibility |
@@ -71,7 +71,7 @@ A run can carry **several labels**, chosen by the user. The list (the *catalogue
 
 | Family | Labels (v1 catalogue) | Effect on the analysis |
 |---|---|---|
-| Aerobic | `easy` (easy run), `recovery` (very easy run, the day after a hard session), `long` (long run) | The run is assumed aerobic: no heart-rate ceiling check |
+| Aerobic | `easy` (easy run), `recovery` (very easy run, the day after a hard session), `long` (long run) | The run is assumed aerobic: no heart-rate ceiling check; if the portion's heart rate is above the ceiling anyway, flag `above_aerobic_ceiling` (§11) |
 | Non-aerobic | `tempo` (continuous, "comfortably hard" effort near threshold, often 20–40 min), `intervals`, `hills` (hill repeats), `fartlek`, `progression` (pace increasing from start to finish), `race_pace` (specific race pace), `race` | The run is excluded (reason `excluded_by_label`) |
 | Context | `trail`, `track`, `treadmill`, `strides` (easy run with a few 15–20 s accelerations), `commute` | No effect on eligibility; `treadmill` adds the flag `treadmill` |
 
@@ -83,8 +83,9 @@ At lap granularity, labels are the only reliable way to exclude an interval sess
 
 ## 5. Finding the analysable portion
 
-The question is not "is the run steady?" but **"is there a part of the run that is steady and aerobic, and which one?"**. A run with no warm-up can be fully analysed; a slow warm-up of any length is left out by itself, because it does not look like the rest.
+The question is not "is the run steady?" but **"is there a part of the run that is steady and aerobic, and which one?"**.
 
+0. **Warm-up removed.** The first **10 minutes** of timer time are removed before anything else. The lap that contains the 10th minute is cut: only its part after the 10th minute is kept, with its values in proportion to time (speed and heart rate assumed constant within the lap, as for the halves in §7). During a warm-up, heart rate has not yet caught up with the effort: kept in the portion, it would raise the EF of the start and overstate the decoupling. Uphill Athlete's heart-rate drift test starts with a 10 to 15 minute warm-up, excluded from the analysis; the lower bound is used to lose as little data as possible. With the 20-minute minimum (step 4), a run must last at least 30 minutes to be analysed.
 1. **A lap is usable** when it has a heart rate and, unless the run has an aerobic label, its average heart rate is at or below the aerobic ceiling (§3). If the ceiling is unknown, only the heart-rate presence is checked.
 2. **Steadiness of a sequence of consecutive laps**: coefficient of variation of the lap speeds, weighted by lap duration (weighted standard deviation / weighted mean). The sequence is steady when it is at or below the threshold (§13).
 3. **The portion** is the steady sequence of consecutive usable laps with the **longest total duration**. If several have the same duration, the earliest is kept. With at most a few dozen laps per run, all sequences can simply be tried.
@@ -92,10 +93,11 @@ The question is not "is the run steady?" but **"is there a part of the run that 
    - no portion at all → reason `no_steady_portion`;
    - portion shorter than **20 minutes** → reason `too_short` (below 20 minutes, decoupling is considered unreliable by TrainingPeaks; the same minimum is used for EF to keep both on the same portion).
 
-The result always states the portion: first and last lap, start and end, duration.
+The result always states the portion: first and last lap, start and end (the start can fall inside the first lap, after the warm-up), duration and distance.
 
 **Limits at lap granularity:**
-- **Heart-rate lag.** When an effort starts or changes, heart rate takes 2 to 3 minutes to stabilise. `ef-1` does not correct for this: removing a whole lap would discard too much. If the portion starts at the very beginning of the run (no warm-up), its first minutes have a heart rate that is still low: the EF of the first half is slightly overestimated, and so is the decoupling.
+- **Heart-rate lag.** The warm-up removal (step 0) covers the start of the run. A change of effort later in the run (after a stop, a climb) is not corrected.
+- **Cut lap.** The part of a lap kept after the 10th minute takes the lap's average speed and heart rate: inside that lap, the warm-up is not really removed, only its weight is reduced.
 - **Steadiness inside a lap** is invisible: a lap that mixes fast and slow running has a regular average. In particular, an **interval session recorded with automatic 1 km laps** looks steady (each lap mixes efforts and recoveries): it is not detected. Until a check at point granularity exists (§14), such runs are excluded through their label (`intervals`, §4).
 - A run recorded as a **single lap** cannot be checked for steadiness: it is flagged `few_laps` (§11).
 - Standing still with auto-pause off is counted as running time.
@@ -176,38 +178,37 @@ The three levels of Uphill Athlete (0–3.5 %, 3.5–5 %, above 5 %) are not use
 
 - Same eligibility rules and data limits as EF, including the heart-rate lag at the start of the portion (§5).
 - With few laps, the halves are coarse: flag `few_laps`.
-- If the climbing is concentrated in one half, decoupling measures the terrain rather than endurance: flag `uneven_terrain`.
+- If the climbing is concentrated in one half, decoupling measures the terrain rather than endurance. `ef-1` cannot detect it (§8.3).
 
-## 8. Grade (measured, not corrected in `ef-1`)
+## 8. Grade (measured on the whole run, not corrected in `ef-1`)
 
 ### 8.1 Function
 
-The same function works on any list of segments: the portion, each half, later a single lap or any stretch. It returns:
-
-- elevation gain and loss (m);
-- **mean absolute grade** (%) = (gain + loss) / distance × 100.
-
-For a half, the shared lap contributes its gain and loss in proportion to time, like the rest of its values. Gain and loss come from the watch (barometric altimeter when present), which already filters the altitude.
-
-**Missing values.** Some laps have no gain or loss in the FIT file (observed on 13 laps out of 228, in 3 runs). If any lap of a segment list lacks them, the grade of that list is **unknown**: it is never replaced by 0, which would wrongly suggest a flat run.
-
-This function will be reused for grade correction (§10).
+- **Mean absolute grade** (%) of the run = (elevation gain + elevation loss) / distance × 100, on the **whole run**.
+- Gain and loss come from the **Garmin summary** (§2.3), only when Garmin has corrected them (`isElevationCorrected`): Garmin recomputes them from a terrain model, not from the watch's altitude.
+- **Why not the watch's values.** A watch without a barometric altimeter takes its altitude from GPS: its oscillations add up as gain and loss. Observed on a Forerunner 55: 375 m of gain and 362 m of loss recorded on a flat 6 km run, against 26 m and 26 m after Garmin's correction. The grade then reached 12 % instead of 0.9 %, and flagged almost every run as hilly.
+- **Unknown grade**: no Garmin summary (a FIT imported by hand), or values not corrected. It is never replaced by 0, which would wrongly suggest a flat run.
 
 ### 8.2 Use in `ef-1`
 
-- **Hilly run**: mean absolute grade of the portion above **2 %** → flag `hilly`. The interpretation of the EF then warns that it is probably underestimated.
-- **Uneven halves**: the mean absolute grades of the two halves differ by more than **1 point** → flag `uneven_terrain` on the decoupling.
-- **Unknown grade** (portion or one of the halves) → flag `grade_unknown`; the `hilly` and `uneven_terrain` checks cannot be made.
+- **Hilly run**: mean absolute grade of the run above **2 %** → flag `hilly`. The interpretation of the EF then warns that it is probably underestimated.
+- **Unknown grade** → flag `grade_unknown`; the `hilly` check cannot be made.
+
+### 8.3 Limits
+
+- The grade describes the **whole run**, not the portion: a flat portion inside a hilly run is flagged `hilly`, and a hilly portion inside a mostly flat run may not be.
+- The grade of each half is no longer measured: a climb concentrated in one half, which distorts the decoupling, is not detected (the former flag `uneven_terrain` needed lap altitudes, unreliable without a barometer).
+- Grade correction of the speed (§10) needs a reliable grade per stretch: it waits for smoothed altitudes at point granularity (§14).
 
 ## 9. What is computed for a run (overview)
 
-1. Build the segments (one per lap).
+1. Build the segments (one per lap) and remove the warm-up (§5, step 0).
 2. Read the labels: a non-aerobic label stops here (`excluded_by_label`); an aerobic label skips the ceiling check.
 3. Compute the aerobic ceiling from the profile, or none (`hr_max_unknown`, except with an aerobic label).
 4. Find the portion (§5); stop if there is none or if it is too short.
 5. Compute the EF on the portion.
 6. Split the portion into two halves (§7) and compute the decoupling, if the portion has at least 2 laps.
-7. Measure the grade of the portion and of each half (§8).
+7. Measure the grade of the whole run (§8).
 8. Set the flags and the reliability level (§11).
 9. Return: analysable or not, with reason codes; the portion; EF; decoupling; flags; reliability level; algorithm version.
 
@@ -218,7 +219,7 @@ TrainingPeaks computes EF with the *Normalized Graded Pace* (NGP). It combines t
 - **Graded**: speed corrected for slope (*grade* = slope). A climb at 6:00 /km costs as much as a faster pace on the flat; it is counted as that equivalent flat pace. Reference model: Minetti et al. (2002), energy cost of running on slopes.
 - **Normalised**: a weighting that accounts for variations in pace. An irregular run costs more than a steady run at the same average pace.
 
-`ef-1` applies neither. Normalisation is not needed as long as only steady portions are analysed. Grade correction is a planned later version, built on the grade function of §8.
+`ef-1` applies neither. Normalisation is not needed as long as only steady portions are analysed. Grade correction is a planned later version, which needs a reliable grade per stretch (§8.3, §14).
 
 ## 11. Reliability flags
 
@@ -226,14 +227,14 @@ Each EF and decoupling result comes with the list of flags that apply to it. The
 
 | Code | Applies to | Detected when | Effect on interpretation |
 |---|---|---|---|
-| `hilly` | EF, decoupling | Mean absolute grade of the portion > 2 % | EF probably underestimated |
-| `uneven_terrain` | Decoupling | Grade of the two halves differs by > 1 point | Decoupling partly reflects the terrain |
+| `hilly` | EF, decoupling | Mean absolute grade of the whole run > 2 % (§8) | EF probably underestimated |
 | `few_laps` | EF, decoupling | Fewer than 4 laps in the portion | Steadiness poorly checked; coarse halves |
 | `treadmill` | EF, decoupling | `sub_sport` is treadmill, or label *treadmill* | Speed comes from the accelerometer, not GPS |
 | `hr_max_unknown` | EF, decoupling | No HRmax available, and no aerobic label | Aerobic intensity not checked |
-| `grade_unknown` | EF, decoupling | Elevation gain or loss missing on a lap of the portion (or of a half) | Terrain not checked: a hilly run cannot be detected |
+| `grade_unknown` | EF, decoupling | No corrected elevation for the run (§8) | Terrain not checked: a hilly run cannot be detected |
+| `above_aerobic_ceiling` | EF, decoupling | An aerobic label skipped the ceiling check (§4) and the average heart rate of the portion is above the ceiling (§3) | Measured above aerobic intensity: not comparable with runs below the ceiling |
 
-**Reliability level**, derived from the number of flags (simple on purpose): no flag → `high`; one flag → `medium`; two or more → `low`.
+**Reliability level**, derived from the number of flags (simple on purpose, and kept after the 2026-11-14 calibration: weighting flags by severity would need weights that no source gives): no flag → `high`; one flag → `medium`; two or more → `low`.
 
 **Reason codes** when nothing is computed: `excluded_by_label`, `no_steady_portion`, `too_short`; for the decoupling only: `not_enough_laps`.
 
@@ -283,11 +284,11 @@ Values marked *to calibrate* are first estimates, to be checked on real runs.
 |---|---|---|
 | Aerobic heart-rate ceiling | 75 % of HRmax | To calibrate |
 | Maximum coefficient of variation of lap speeds | 0.05 | To calibrate on more runners (see below) |
+| Warm-up removed at the start of the run | 10 min | Sourced (Uphill Athlete: 10 to 15 min) |
 | Minimum portion duration | 20 min | Fixed (TrainingPeaks) |
 | Minimum laps for decoupling | 2 | Fixed (definition) |
 | Laps below which `few_laps` applies | 4 | To calibrate |
-| Hilly threshold (mean absolute grade) | 2 % | To calibrate |
-| Uneven halves threshold | 1 point of grade | To calibrate |
+| Hilly threshold (mean absolute grade of the whole run) | 2 % | To calibrate |
 | Good decoupling threshold | 5 % | Fixed (TrainingPeaks) |
 | Trend rolling window | 4 weeks | To calibrate |
 | Minimum eligible runs in the window for a 4-week average | 3 | To calibrate |
@@ -303,9 +304,9 @@ What changes:
 2. **Storage**: a table of points, or a computation at processing time that stores only the results (to decide).
 3. **Building the segments**: points → one-second segments: resampling to 1 s, no filling of gaps longer than 10 s, pauses and standing-still seconds removed. The lap builder stays.
 4. **Finding the portion**: same role, different computation: variation of the speed over a sliding window of a few minutes, instead of a comparison between laps.
-5. **Heart-rate lag**: a short stabilisation time (about 3 minutes) removed at the start of the portion.
+5. **Heart-rate lag**: the warm-up removal (§5, step 0) becomes exact (no cut lap); a short stabilisation time could also be removed after each change of effort.
 6. **Heart-rate coverage** becomes measurable: at least 90 % of the portion, flag when gaps remain.
-7. **Altitude**: smoothed before computing gain and loss (raw altitude is noisy).
+7. **Altitude**: smoothed before computing gain and loss (raw altitude is noisy, and GPS-only on watches without a barometer: §8), to measure the grade per stretch.
 8. **Parameters and version**: new values (window length, a per-second variation threshold), a new algorithm version, and the history recomputed from the raw files.
 9. **Tests**: point series in addition to the lap series.
 
@@ -313,6 +314,7 @@ What changes:
 
 | Version | Date | Changes |
 |---|---|---|
+| `ef-1` (calibration) | 2026-11-14 | First 10 minutes removed before finding the portion (§5); grade of the whole run from the elevation corrected by Garmin, flag `uneven_terrain` and lap elevation removed (§8); new flag `above_aerobic_ceiling` (§11); portion distance returned |
 | `ef-1` (calibration) | 2026-11-13 | Trends (§12): 4-week average shown only with at least 3 runs in the window; overall trend line (Theil–Sen) and change over the period, with at least 5 runs over at least 14 days |
 | `ef-1` (calibration) | 2026-11-11 | Steadiness threshold lowered from 0.10 to 0.05 (§13); decoupling code `negative` for values below 0 (§7.2) |
 | `ef-1` | 2026-11 | First version: lap granularity; longest steady and aerobic portion; aerobic ceiling at 75 % of HRmax (user value, else the watch value of the run); labels with priority to non-aerobic ones; decoupling split at the middle of the duration; grade measured but not corrected |
@@ -327,3 +329,4 @@ Each stored result records the version that produced it. A new version means rec
 - Minetti A. E. et al. (2002), *Energy cost of walking and running at extreme uphill and downhill slopes*, Journal of Applied Physiology 93(3) — basis for the future grade correction.
 - Theil H. (1950), *A rank-invariant method of linear and polynomial regression analysis*, Proceedings of the Koninklijke Nederlandse Akademie van Wetenschappen 53 — trend line (§12.2).
 - Sen P. K. (1968), *Estimates of the regression coefficient based on Kendall's tau*, Journal of the American Statistical Association 63(324), 1379–1389 — trend line and confidence interval of its slope (§12.2).
+- Uphill Athlete — *Understanding the Heart Rate Drift Test*: <https://uphillathlete.com/heart-rate-drift/> — warm-up of 10 to 15 minutes excluded from the analysis (§5).

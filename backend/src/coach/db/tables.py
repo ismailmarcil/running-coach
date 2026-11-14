@@ -72,6 +72,10 @@ class ActivityRow(Base):
     avg_hr: Mapped[int | None]
     max_hr: Mapped[int | None]
     watch_hr_max: Mapped[int | None]  # HR max set in the watch that day (not this run's max)
+    # Elevation gain and loss of the whole run, corrected by Garmin (summary JSON). None
+    # without a summary or without correction, never 0: an unknown grade is not a flat run.
+    elevation_gain_m: Mapped[float | None]
+    elevation_loss_m: Mapped[float | None]
 
     laps: Mapped[list["LapRow"]] = relationship(
         back_populates="activity", cascade="all, delete-orphan", order_by="LapRow.lap_index"
@@ -96,8 +100,6 @@ class LapRow(Base):
     avg_hr: Mapped[int | None]
     max_hr: Mapped[int | None]
     trigger: Mapped[str | None]
-    ascent_m: Mapped[float | None]  # None when the watch did not record it, never 0
-    descent_m: Mapped[float | None]
 
     activity: Mapped[ActivityRow] = relationship(back_populates="laps")
 

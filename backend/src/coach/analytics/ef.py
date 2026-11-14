@@ -30,11 +30,11 @@ class Flag(StrEnum):
     """Why a computed result may be less reliable (science.md §11)."""
 
     HILLY = "hilly"
-    UNEVEN_TERRAIN = "uneven_terrain"
     FEW_LAPS = "few_laps"
     TREADMILL = "treadmill"
     HR_MAX_UNKNOWN = "hr_max_unknown"
     GRADE_UNKNOWN = "grade_unknown"
+    ABOVE_AEROBIC_CEILING = "above_aerobic_ceiling"
 
 
 class DecouplingVerdict(StrEnum):
@@ -70,15 +70,6 @@ class Segment:
     distance_m: float
     avg_speed_mps: float | None
     avg_hr: float | None
-    ascent_m: float | None  # None when unknown, never 0
-    descent_m: float | None
-
-
-@dataclass(frozen=True)
-class Grade:
-    ascent_m: float
-    descent_m: float
-    mean_abs_grade_pct: float  # (ascent + descent) / distance × 100
 
 
 @dataclass(frozen=True)
@@ -88,9 +79,13 @@ class Portion:
     first_lap: int
     last_lap: int
     lap_count: int
-    start_utc: datetime
+    start_utc: datetime  # after the warm-up cut: may fall inside the first lap
     end_utc: datetime
-    duration_s: float
+    duration_s: float  # timer time: pauses excluded
+    distance_m: float
+    # Share of the first lap's timer time kept in the portion: below 1 when the warm-up
+    # cut falls inside that lap, else 1. Lets a chart highlight that lap in proportion.
+    first_lap_fraction: float
 
 
 @dataclass(frozen=True)
@@ -124,8 +119,6 @@ def segments_from_laps(laps: Sequence[Lap]) -> list[Segment]:
             distance_m=lap.distance_m,
             avg_speed_mps=lap.avg_speed_mps,
             avg_hr=lap.avg_hr,
-            ascent_m=lap.ascent_m,
-            descent_m=lap.descent_m,
         )
         for lap in laps
         if lap.distance_m > 0
@@ -226,28 +219,38 @@ def _part(segment: Segment, start: float, end: float) -> Segment:
         distance_m=segment.distance_m * fraction,
         avg_speed_mps=segment.avg_speed_mps,
         avg_hr=segment.avg_hr,
-        ascent_m=None if segment.ascent_m is None else segment.ascent_m * fraction,
-        descent_m=None if segment.descent_m is None else segment.descent_m * fraction,
     )
 
 
-def split_halves(segments: Sequence[Segment]) -> tuple[list[Segment], list[Segment]]:
-    """Split at the middle of the duration; the segment containing it is shared by time."""
-    middle = _total_duration(segments) / 2
-    first: list[Segment] = []
-    second: list[Segment] = []
+def split_at(segments: Sequence[Segment], at_s: float) -> tuple[list[Segment], list[Segment]]:
+    """Split at `at_s` seconds of timer time; the segment containing it is shared by time.
+
+    Used for the halves (science.md §7.1) and for the warm-up (§5, step 0).
+    """
+    before: list[Segment] = []
+    after: list[Segment] = []
     elapsed = 0.0
     for segment in segments:
-        if elapsed + segment.duration_s <= middle:
-            first.append(segment)
-        elif elapsed >= middle:
-            second.append(segment)
+        if elapsed + segment.duration_s <= at_s:
+            before.append(segment)
+        elif elapsed >= at_s:
+            after.append(segment)
         else:
-            cut = (middle - elapsed) / segment.duration_s
-            first.append(_part(segment, 0.0, cut))
-            second.append(_part(segment, cut, 1.0))
+            cut = (at_s - elapsed) / segment.duration_s
+            before.append(_part(segment, 0.0, cut))
+            after.append(_part(segment, cut, 1.0))
         elapsed += segment.duration_s
-    return first, second
+    return before, after
+
+
+def remove_warmup(segments: Sequence[Segment], params: EfParameters) -> list[Segment]:
+    """What follows the first `warmup_s` seconds of timer time; [] for a shorter run."""
+    return split_at(segments, params.warmup_s)[1]
+
+
+def split_halves(segments: Sequence[Segment]) -> tuple[list[Segment], list[Segment]]:
+    """Split at the middle of the duration (not of the number of laps)."""
+    return split_at(segments, _total_duration(segments) / 2)
 
 
 def decoupling_pct(first: Sequence[Segment], second: Sequence[Segment]) -> float:
@@ -270,14 +273,17 @@ def decoupling_verdict(pct: float | None, params: EfParameters) -> DecouplingVer
 # --- Grade (science.md §8) --------------------------------------------------------------
 
 
-def measure_grade(segments: Sequence[Segment]) -> Grade | None:
-    """Gain, loss and mean absolute grade; None if any segment lacks gain or loss."""
-    if any(s.ascent_m is None or s.descent_m is None for s in segments):
+def mean_abs_grade_pct(
+    gain_m: float | None, loss_m: float | None, distance_m: float
+) -> float | None:
+    """(Gain + loss) / distance × 100, on the whole run; None when the grade is unknown.
+
+    Gain and loss are those corrected by Garmin, None without correction: never replaced
+    by 0, which would look like a flat run.
+    """
+    if gain_m is None or loss_m is None or distance_m <= 0:
         return None
-    ascent = sum(_known(s.ascent_m) for s in segments)
-    descent = sum(_known(s.descent_m) for s in segments)
-    distance = sum(s.distance_m for s in segments)
-    return Grade(ascent, descent, (ascent + descent) / distance * 100)
+    return (gain_m + loss_m) / distance_m * 100
 
 
 # --- Flags and reliability (science.md §11) ---------------------------------------------
@@ -293,14 +299,20 @@ def reliability(flags: Sequence[Flag]) -> Reliability:
 # --- Orchestration (science.md §9) ------------------------------------------------------
 
 
-def _portion(segments: Sequence[Segment]) -> Portion:
+def _portion(portion: Sequence[Segment], segments: Sequence[Segment]) -> Portion:
+    """The portion as returned; `segments` (before the warm-up cut) give the first lap's
+    full duration, hence the share of it that the portion keeps."""
+    first = portion[0]
+    whole_first = next(s for s in segments if s.lap_index == first.lap_index)
     return Portion(
-        first_lap=segments[0].lap_index,
-        last_lap=segments[-1].lap_index,
-        lap_count=len(segments),
-        start_utc=segments[0].start_utc,
-        end_utc=segments[-1].end_utc,
-        duration_s=_total_duration(segments),
+        first_lap=first.lap_index,
+        last_lap=portion[-1].lap_index,
+        lap_count=len(portion),
+        start_utc=first.start_utc,
+        end_utc=portion[-1].end_utc,
+        duration_s=_total_duration(portion),
+        distance_m=sum(s.distance_m for s in portion),
+        first_lap_fraction=first.duration_s / whole_first.duration_s,
     )
 
 
@@ -324,10 +336,17 @@ def analyse_run(
     segments: Sequence[Segment],
     hr_max: int | None,
     sub_sport: str | None,
+    grade_pct: float | None,
     params: EfParameters,
     labels: frozenset[RunLabel] = frozenset(),
 ) -> RunAnalysis:
-    """EF and decoupling of one run, from its ordered segments (science.md §9)."""
+    """EF and decoupling of one run, from its ordered segments (science.md §9).
+
+    grade_pct: mean absolute grade of the whole run (mean_abs_grade_pct), None if unknown.
+    """
+    # 1. Warm-up removed: the portion is searched in what follows it.
+    after_warmup = remove_warmup(segments, params)
+
     # 2. Labels, by family: a non-aerobic one always wins; an aerobic one skips the
     # ceiling check. Context labels change nothing here (treadmill adds a flag, step 8).
     families = {label.family for label in labels}
@@ -335,61 +354,58 @@ def analyse_run(
         return _not_analysable(Reason.EXCLUDED_BY_LABEL, None, params)
     skip_ceiling = LabelFamily.AEROBIC in families
 
-    # 3. Aerobic ceiling.
-    ceiling = None if skip_ceiling else aerobic_ceiling(hr_max, params)
+    # 3. Aerobic ceiling. With an aerobic label it is not used to find the portion, only
+    # to flag a portion above it (step 8).
+    run_ceiling = aerobic_ceiling(hr_max, params)
+    ceiling = None if skip_ceiling else run_ceiling
 
     # 4. Portion.
-    portion = find_portion(segments, ceiling, params)
+    portion = find_portion(after_warmup, ceiling, params)
     if not portion:
         return _not_analysable(Reason.NO_STEADY_PORTION, None, params)
     if _total_duration(portion) < params.min_portion_duration_s:
-        return _not_analysable(Reason.TOO_SHORT, _portion(portion), params)
+        return _not_analysable(Reason.TOO_SHORT, _portion(portion, segments), params)
 
     # 5. EF.
     ef = efficiency_factor(portion)
 
     # 6. Decoupling, with at least 2 laps.
     reasons: list[Reason] = []
-    halves: tuple[list[Segment], list[Segment]] | None = None
     decoupling: float | None = None
     if len(portion) >= params.min_laps_for_decoupling:
-        halves = split_halves(portion)
-        decoupling = decoupling_pct(*halves)
+        decoupling = decoupling_pct(*split_halves(portion))
     else:
         reasons.append(Reason.NOT_ENOUGH_LAPS)
 
-    # 7. Grade of the portion and of each half.
-    portion_grade = measure_grade(portion)
-    half_grades = None if halves is None else (measure_grade(halves[0]), measure_grade(halves[1]))
+    # 7. Grade: that of the whole run, received from the caller (grade_pct).
 
     # 8. Flags, in the order of science.md §11.
+    portion_hr = mean_hr(portion)
     flags: list[Flag] = []
-    if portion_grade is not None and portion_grade.mean_abs_grade_pct > params.hilly_grade_pct:
+    if grade_pct is not None and grade_pct > params.hilly_grade_pct:
         flags.append(Flag.HILLY)
-    if half_grades is not None and half_grades[0] is not None and half_grades[1] is not None:
-        gap = abs(half_grades[0].mean_abs_grade_pct - half_grades[1].mean_abs_grade_pct)
-        if gap > params.uneven_halves_grade_pct:
-            flags.append(Flag.UNEVEN_TERRAIN)
     if len(portion) < params.few_laps_below:
         flags.append(Flag.FEW_LAPS)
     if sub_sport == TREADMILL or any(label.code == TREADMILL for label in labels):
         flags.append(Flag.TREADMILL)
     if hr_max is None and not skip_ceiling:  # an aerobic label leaves nothing unchecked
         flags.append(Flag.HR_MAX_UNKNOWN)
-    if portion_grade is None or (half_grades is not None and None in half_grades):
+    if grade_pct is None:
         flags.append(Flag.GRADE_UNKNOWN)
+    if skip_ceiling and run_ceiling is not None and portion_hr > run_ceiling:
+        flags.append(Flag.ABOVE_AEROBIC_CEILING)
 
     # 9. Result.
     return RunAnalysis(
         algorithm_version=params.algorithm_version,
         analysable=True,
         reasons=tuple(reasons),
-        portion=_portion(portion),
+        portion=_portion(portion, segments),
         ef=ef,
         decoupling_pct=decoupling,
         decoupling_verdict=decoupling_verdict(decoupling, params),
         flags=tuple(flags),
         reliability=reliability(flags),
         avg_speed_mps=mean_speed_mps(portion),
-        avg_hr=mean_hr(portion),
+        avg_hr=portion_hr,
     )

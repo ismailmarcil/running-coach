@@ -11,7 +11,7 @@ from datetime import date, timedelta
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
-from stored_runs import EASY, FROM, TO, add_run, ef_at, label, new_engine
+from stored_runs import EASY, FROM, LAP_S, TO, add_run, ef_at, label, new_engine
 
 from coach.analytics.analysis import get_activity_analysis
 from coach.analytics.models import EfSeries
@@ -41,7 +41,7 @@ def day(offset: int) -> date:
 def test_the_series_keeps_eligible_runs_of_the_period_oldest_first(engine: Engine) -> None:
     add_run(engine, day(-1))  # before the period
     first = add_run(engine, FROM)
-    add_run(engine, day(2), lap_count=1)  # 10 min: too short, not eligible
+    add_run(engine, day(2), lap_count=1)  # 10 min: only the warm-up, not eligible
     second = add_run(engine, TO)
     add_run(engine, TO + timedelta(days=1))  # after the period
 
@@ -54,9 +54,9 @@ def test_the_series_keeps_eligible_runs_of_the_period_oldest_first(engine: Engin
 
 
 def test_a_point_carries_the_analysis_of_its_run(engine: Engine) -> None:
-    # A warm-up lap before 4 laps at 6:00 /km and 145 bpm: the run totals (7:30 /km on
+    # A warm-up lap before 4 laps at 6:00 /km and 145 bpm: the run totals (6:36 /km on
     # average, 140 bpm) differ from the portion's, which the point must give.
-    run_id = add_run(engine, FROM, hr=145, warm_up=True, name="Sortie facile")
+    run_id = add_run(engine, FROM, hr=145, lap_count=4, warm_up=True, name="Sortie facile")
     add_run(engine, day(1))  # no name: the default title of the cards
 
     with Session(engine) as session:
@@ -73,6 +73,9 @@ def test_a_point_carries_the_analysis_of_its_run(engine: Engine) -> None:
     assert point.avg_pace_s_per_km == pytest.approx(1000 / EASY)
     assert point.avg_hr == pytest.approx(145)
     assert point.ef == pytest.approx(1000 / point.avg_pace_s_per_km * 60 / point.avg_hr)
+    assert point.portion_distance_m == analysis.portion.distance_m
+    assert point.portion_distance_m == pytest.approx(EASY * 4 * LAP_S)
+    assert point.portion_duration_s == analysis.portion.duration_s == 4 * LAP_S
 
 
 # --- 4-week average (science.md §12.1) ------------------------------------------------------

@@ -74,8 +74,6 @@ def _build_lap(index: int, lap: Message) -> Lap:
         avg_hr=lap.get("avg_heart_rate"),
         max_hr=lap.get("max_heart_rate"),
         trigger=lap.get("lap_trigger"),
-        ascent_m=_optional_float(lap.get("total_ascent")),
-        descent_m=_optional_float(lap.get("total_descent")),
     )
 
 
@@ -104,11 +102,6 @@ def _avg_speed(message: Message) -> float | None:
     """Prefer enhanced_avg_speed (larger range) when the watch provides it."""
     enhanced = message.get("enhanced_avg_speed")
     return enhanced if enhanced is not None else message.get("avg_speed")
-
-
-def _optional_float(value: int | float | None) -> float | None:
-    """Domain type for an optional value stored as an integer in the FIT file (e.g. ascent)."""
-    return None if value is None else float(value)
 
 
 def _first(messages: Messages, key: str) -> Message:

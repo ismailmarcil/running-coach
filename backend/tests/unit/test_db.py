@@ -35,10 +35,7 @@ def make_activity(
     start_time_local: datetime = datetime(2026, 10, 19, 0, 30),
     device_serial: int | None = 123,
 ) -> ParsedActivity:
-    """ParsedActivity with two laps; only the fields under test vary.
-
-    Lap 1 has an elevation, lap 2 has none (None, as the parser gives for a missing value).
-    """
+    """ParsedActivity with two laps; only the fields under test vary."""
     laps = tuple(
         Lap(
             index=i,
@@ -51,8 +48,6 @@ def make_activity(
             avg_hr=150,
             max_hr=160,
             trigger="distance",
-            ascent_m=12.0 if i == 1 else None,
-            descent_m=8.0 if i == 1 else None,
         )
         for i in (1, 2)
     )
@@ -209,14 +204,32 @@ def test_laps_are_stored_with_their_activity_in_order(engine: Engine) -> None:
         assert row.name == "Run"
 
 
-def test_elevation_and_watch_hr_max_are_stored_and_none_stays_none(engine: Engine) -> None:
-    """A missing elevation is read back as None (NULL), never as 0."""
-    insert(engine, make_activity())
+def test_elevation_and_watch_hr_max_are_stored(engine: Engine) -> None:
+    with Session(engine) as session, session.begin():
+        repositories.insert_activity(
+            session,
+            "garmin",
+            "1",
+            "a",
+            "Run",
+            make_activity(),
+            elevation_gain_m=26.0,
+            elevation_loss_m=25.5,
+        )
 
     with Session(engine) as session:
         row = session.scalars(select(ActivityRow)).one()
         assert row.watch_hr_max == 190
-        assert [(lap.ascent_m, lap.descent_m) for lap in row.laps] == [(12.0, 8.0), (None, None)]
+        assert (row.elevation_gain_m, row.elevation_loss_m) == (26.0, 25.5)
+
+
+def test_an_unknown_elevation_stays_none(engine: Engine) -> None:
+    """Without a corrected elevation (the default): read back as None (NULL), never as 0."""
+    insert(engine, make_activity())
+
+    with Session(engine) as session:
+        row = session.scalars(select(ActivityRow)).one()
+        assert (row.elevation_gain_m, row.elevation_loss_m) == (None, None)
 
 
 def test_delete_all_activities_empties_activities_and_laps(engine: Engine) -> None:

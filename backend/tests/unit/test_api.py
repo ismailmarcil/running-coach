@@ -174,14 +174,26 @@ REASONS = {reason.value for reason in Reason}
 FLAGS = {flag.value for flag in Flag}
 RELIABILITIES = {level.value for level in Reliability}
 VERDICTS = {verdict.value for verdict in DecouplingVerdict}
+EASY_RUN_DAY = "2026-10-14"
+
+
+def label_easy_run(client: TestClient) -> int:
+    """Label the run of 14/10 easy, and return its id.
+
+    Once the warm-up is removed (science.md §5), its laps below the aerobic ceiling last
+    11 min only: it needs an aerobic label to be analysable.
+    """
+    (card,) = client.get(
+        "/api/activities", params={"from": EASY_RUN_DAY, "to": EASY_RUN_DAY}
+    ).json()
+    client.put(f"/api/activities/{card['id']}/labels", json={"labels": ["easy"]})
+    return card["id"]
 
 
 def test_analysis_returns_codes_only(client: TestClient) -> None:
-    (card,) = client.get(
-        "/api/activities", params={"from": "2026-10-14", "to": "2026-10-14"}
-    ).json()
+    activity_id = label_easy_run(client)
 
-    response = client.get(f"/api/activities/{card['id']}/analysis")
+    response = client.get(f"/api/activities/{activity_id}/analysis")
 
     assert response.status_code == 200
     analysis = response.json()
@@ -197,7 +209,7 @@ def test_analysis_returns_codes_only(client: TestClient) -> None:
         "flags",
         "reliability",
     }
-    assert analysis["activity_id"] == card["id"]
+    assert analysis["activity_id"] == activity_id
     assert analysis["algorithm_version"] == "ef-1"
     # Codes from closed lists, never sentences.
     assert set(analysis["reasons"]) <= REASONS
@@ -213,6 +225,8 @@ def test_analysis_returns_codes_only(client: TestClient) -> None:
         "start_time_local",
         "end_time_local",
         "duration_s",
+        "distance_m",
+        "first_lap_fraction",
     }
 
 
@@ -228,6 +242,8 @@ def test_analysis_with_a_non_integer_id_gives_422(client: TestClient) -> None:
 
 
 def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
+    label_easy_run(client)
+
     response = client.get("/api/analysis/ef", params={"from": "2025-01-01", "to": "2026-12-31"})
 
     assert response.status_code == 200
@@ -258,6 +274,8 @@ def test_ef_series_has_the_spec_shape(client: TestClient) -> None:
             "decoupling_pct",
             "avg_pace_s_per_km",
             "avg_hr",
+            "portion_distance_m",
+            "portion_duration_s",
             "reliability",
             "trend_ef",
         }

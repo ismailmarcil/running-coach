@@ -106,6 +106,8 @@ def _to_point(row: ActivityRow, ef: float, analysis: RunAnalysis, mean: float | 
         # An eligible run has an EF, hence a known speed above 0: no division by zero.
         avg_pace_s_per_km=1000 / analysis.avg_speed_mps,
         avg_hr=analysis.avg_hr,
+        portion_distance_m=analysis.portion.distance_m,
+        portion_duration_s=analysis.portion.duration_s,
         reliability=analysis.reliability,
         trend_ef=mean,
     )

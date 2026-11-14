@@ -121,9 +121,14 @@ class AnalysisPortion(BaseModel):
     first_lap: int  # 1-based lap indexes, both included
     last_lap: int
     lap_count: int
+    # After the warm-up (the first 10 min) is removed: may fall inside the first lap.
     start_time_local: datetime
     end_time_local: datetime
     duration_s: float  # timer time: pauses excluded
+    distance_m: float
+    # Share of the first lap's timer time kept (0 to 1, 1 when the whole lap is kept):
+    # the chart highlights that lap in proportion.
+    first_lap_fraction: float
 
 
 class ActivityAnalysis(BaseModel):
@@ -157,6 +162,8 @@ class EfPoint(BaseModel):
     # activity cards and laps: the API never sends a speed.
     avg_pace_s_per_km: float
     avg_hr: float
+    portion_distance_m: float
+    portion_duration_s: float  # timer time: pauses excluded
     reliability: Reliability
     # 4-week average (science.md §12.1): mean EF of the eligible runs of the 28 days ending
     # with this run; None when that window holds fewer than 3 runs (a gap in the line).

@@ -17,7 +17,7 @@ from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
 from coach.db.tables import ActivityRow, Base, LapRow
 from coach.ingestion import process as process_module
-from coach.ingestion.process import process
+from coach.ingestion.process import corrected_elevation, process
 from coach.parsing.errors import NotRunningError
 from coach.storage.raw_store import RawStore
 
@@ -58,10 +58,23 @@ def stored_content(engine: Engine) -> list[tuple]:
                 row.distance_m,
                 row.iso_week,
                 row.watch_hr_max,
-                [(lap.lap_index, lap.ascent_m, lap.descent_m) for lap in row.laps],
+                row.elevation_gain_m,
+                row.elevation_loss_m,
+                [(lap.lap_index, lap.distance_m) for lap in row.laps],
             )
             for row in rows
         ]
+
+
+# Garmin summary of a run whose elevation Garmin corrected (science.md §8.1).
+CORRECTED = {"isElevationCorrected": True, "elevationGain": 26.0, "elevationLoss": 25.5}
+
+
+def write_summary(raw_root: Path, external_id: str, summary: dict) -> None:
+    """Save a summary JSON next to the FIT, as `coach sync` does."""
+    json_dir = raw_root / "garmin" / "json"
+    json_dir.mkdir(exist_ok=True)
+    (json_dir / f"{external_id}.json").write_text(json.dumps(summary))
 
 
 def count(engine: Engine, table: type) -> int:
@@ -122,18 +135,25 @@ def test_rebuild_in_place_gives_the_same_content(raw_root: Path) -> None:
 
 
 def test_rebuild_fills_the_fields_added_after_the_runs_were_stored(raw_root: Path) -> None:
-    """The real use: runs processed before migration 0002 have NULL in the new columns."""
+    """The real use: runs processed before migrations 0002 and 0005 have NULL in the new
+    columns."""
+    write_summary(raw_root, "21405677361", CORRECTED)
     engine = new_engine()
     process(RawStore(raw_root), engine)
-    with Session(engine) as session, session.begin():  # state right after the migration
-        session.execute(update(ActivityRow).values(watch_hr_max=None))
-        session.execute(update(LapRow).values(ascent_m=None, descent_m=None))
+    with Session(engine) as session, session.begin():  # state right after the migrations
+        session.execute(
+            update(ActivityRow).values(
+                watch_hr_max=None, elevation_gain_m=None, elevation_loss_m=None
+            )
+        )
 
     process(RawStore(raw_root), engine, rebuild=True)
 
     with Session(engine) as session:
         assert session.scalar(select(func.count()).where(ActivityRow.watch_hr_max.is_(None))) == 0
-        assert session.scalar(select(func.count()).where(LapRow.ascent_m.is_not(None))) > 0
+        assert session.scalar(
+            select(ActivityRow.elevation_gain_m).where(ActivityRow.external_id == "21405677361")
+        ) == pytest.approx(26.0)
 
 
 def test_rebuild_keeps_the_entered_hr_max(raw_root: Path) -> None:
@@ -288,3 +308,40 @@ def test_raw_files_are_never_modified(raw_root: Path, tmp_path: Path) -> None:
 
     for original in snapshot.rglob("*.fit"):
         assert (raw_root / original.relative_to(snapshot)).read_bytes() == original.read_bytes()
+
+
+# ---- Elevation corrected by Garmin (science.md §8.1) ----
+
+
+@pytest.mark.parametrize(
+    ("summary", "expected"),
+    [
+        (CORRECTED, (26.0, 25.5)),
+        ({**CORRECTED, "elevationGain": 0}, (0.0, 25.5)),  # 0 is a value: kept, as a float
+        ({**CORRECTED, "isElevationCorrected": False}, (None, None)),  # the watch's values
+        ({"elevationGain": 26.0, "elevationLoss": 25.5}, (None, None)),  # flag missing
+        ({**CORRECTED, "elevationLoss": None}, (None, None)),  # both or neither
+        ({}, (None, None)),  # no summary (a FIT without its JSON)
+    ],
+)
+def test_corrected_elevation(summary: dict, expected: tuple[float | None, float | None]) -> None:
+    gain, loss = corrected_elevation(summary)
+
+    assert (gain, loss) == expected
+    assert gain is None or isinstance(gain, float)
+
+
+def test_process_stores_the_corrected_elevation_and_none_without_it(raw_root: Path) -> None:
+    write_summary(raw_root, "21405677361", CORRECTED)
+    write_summary(raw_root, "23012624490", {**CORRECTED, "isElevationCorrected": False})
+    engine = new_engine()  # 24725700236 has no summary at all
+
+    process(RawStore(raw_root), engine)
+
+    with Session(engine) as session:
+        rows = session.scalars(select(ActivityRow).order_by(ActivityRow.external_id))
+        assert [(r.elevation_gain_m, r.elevation_loss_m) for r in rows] == [
+            (26.0, 25.5),
+            (None, None),
+            (None, None),
+        ]

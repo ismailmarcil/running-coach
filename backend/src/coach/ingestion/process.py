@@ -5,6 +5,7 @@ The database is a derived view: rebuilding it from raw/ gives the same content.
 
 import hashlib
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
@@ -68,7 +69,31 @@ def process(store: RawStore, engine: Engine, rebuild: bool = False) -> ProcessRe
 
             summary = store.read_summary(source, external_id) or {}
             name = summary.get("activityName")  # title given in Garmin Connect, if any
-            repositories.insert_activity(session, source, external_id, sha256, name, activity)
+            gain, loss = corrected_elevation(summary)
+            repositories.insert_activity(
+                session,
+                source,
+                external_id,
+                sha256,
+                name,
+                activity,
+                elevation_gain_m=gain,
+                elevation_loss_m=loss,
+            )
             processed += 1
 
     return ProcessReport(deleted, processed, already_present, tuple(duplicates), tuple(failed))
+
+
+def corrected_elevation(summary: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Elevation gain and loss of the run from the Garmin summary (science.md §8.1).
+
+    Kept only when Garmin corrected them from a terrain model (isElevationCorrected):
+    the watch's own values come from GPS altitude on a watch without a barometer, and
+    are mostly noise. Both or neither: (None, None) means an unknown grade, never 0.
+    """
+    gain = summary.get("elevationGain")
+    loss = summary.get("elevationLoss")
+    if summary.get("isElevationCorrected") is not True or gain is None or loss is None:
+        return None, None
+    return float(gain), float(loss)

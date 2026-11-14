@@ -17,6 +17,7 @@ from coach.analytics.ef import (
     RunLabel,
     analyse_run,
     choose_hr_max,
+    mean_abs_grade_pct,
     segments_from_laps,
 )
 from coach.analytics.models import ActivityAnalysis, AnalysisPortion
@@ -46,14 +47,16 @@ def analyse_stored_run(
 ) -> RunAnalysis:
     """Run ef-1 on one stored run, with its labels (F10). Also used by progress.py.
 
-    HR max: the entered one, else the watch value of this run.
+    HR max: the entered one, else the watch value of this run. Grade: from the elevation
+    corrected by Garmin, stored on the run (None, hence grade_unknown, without it).
     """
     segments = segments_from_laps([_to_lap(lap) for lap in row.laps])
     hr_max = choose_hr_max(entered_hr_max, row.watch_hr_max)
+    grade = mean_abs_grade_pct(row.elevation_gain_m, row.elevation_loss_m, row.distance_m)
     run_labels = frozenset(
         RunLabel(code=label.code, family=LabelFamily(label.family)) for label in labels
     )
-    return analyse_run(segments, hr_max, row.sub_sport, params, labels=run_labels)
+    return analyse_run(segments, hr_max, row.sub_sport, grade, params, labels=run_labels)
 
 
 def _to_lap(row: LapRow) -> Lap:
@@ -69,8 +72,6 @@ def _to_lap(row: LapRow) -> Lap:
         avg_hr=row.avg_hr,
         max_hr=row.max_hr,
         trigger=row.trigger,
-        ascent_m=row.ascent_m,
-        descent_m=row.descent_m,
     )
 
 
@@ -99,6 +100,8 @@ def _to_portion(portion: Portion, row: ActivityRow) -> AnalysisPortion:
         start_time_local=_to_local(portion.start_utc, utc_offset),
         end_time_local=_to_local(portion.end_utc, utc_offset),
         duration_s=portion.duration_s,
+        distance_m=portion.distance_m,
+        first_lap_fraction=portion.first_lap_fraction,
     )
 
 

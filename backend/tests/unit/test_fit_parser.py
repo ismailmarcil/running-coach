@@ -27,14 +27,6 @@ GARMIN_CONNECT_VALUES = {
     "24725700236": (16004.48, 6536.12, 157, 17, datetime(2026, 10, 14, 18, 59, 31)),  # Paris
 }
 
-# Elevation gain and loss (m) of the whole run, from the FIT `session` message. Garmin
-# Connect cannot be the reference here: its JSON values are corrected on Garmin's servers
-# (elevationCorrected). Only the fixtures where every lap has an elevation are listed.
-SESSION_ELEVATION = {
-    "23012624490": (94, 122),
-    "24725700236": (862, 856),
-}
-
 
 def read_fixture(activity_id: str) -> bytes:
     return (FIXTURES_DIR / f"{activity_id}.fit").read_bytes()
@@ -70,29 +62,6 @@ def test_fixture_respects_domain_conventions(activity_id: str) -> None:
     lap_starts = [lap.start_time_utc for lap in activity.laps]
     assert lap_starts == sorted(lap_starts)
     assert all(lap.start_time_utc.utcoffset() == timedelta(0) for lap in activity.laps)
-
-
-@pytest.mark.parametrize("activity_id", SESSION_ELEVATION)
-def test_lap_elevations_add_up_to_the_session_total(activity_id: str) -> None:
-    """Each lap's elevation is read: their sum matches the watch total for the run.
-
-    1 m of tolerance: the watch rounds each lap and the total separately (observed: 855 vs 856).
-    """
-    ascent_m, descent_m = SESSION_ELEVATION[activity_id]
-
-    laps = parse_fit(read_fixture(activity_id)).laps
-
-    assert sum(lap.ascent_m for lap in laps) == pytest.approx(ascent_m, abs=1)
-    assert sum(lap.descent_m for lap in laps) == pytest.approx(descent_m, abs=1)
-
-
-def test_laps_without_elevation_in_the_file_give_none_not_zero() -> None:
-    """Fixture 21405677361: the first 7 laps have no elevation, the last 2 have one."""
-    laps = parse_fit(read_fixture("21405677361")).laps
-
-    assert [lap.ascent_m for lap in laps[:7]] == [None] * 7
-    assert [lap.descent_m for lap in laps[:7]] == [None] * 7
-    assert all(lap.ascent_m is not None for lap in laps[7:])
 
 
 @pytest.mark.parametrize("activity_id", GARMIN_CONNECT_VALUES)
@@ -139,8 +108,6 @@ def fake_lap(start: datetime, **overrides: Any) -> dict[str, Any]:
         "avg_heart_rate": 150,
         "max_heart_rate": 160,
         "lap_trigger": "distance",
-        "total_ascent": 12,
-        "total_descent": 8,
     }
     return {**lap, **overrides}
 
@@ -251,25 +218,6 @@ def test_laps_are_sorted_by_start_time_and_numbered_from_1() -> None:
     assert [lap.index for lap in activity.laps] == [1, 2]
     assert [lap.start_time_utc for lap in activity.laps] == [START, second]
     assert activity.laps[1].trigger == "manual"
-
-
-def test_lap_elevation_is_converted_to_float() -> None:
-    """Stored as integer metres in the FIT file; float in the domain."""
-    lap = _build_activity(fake_messages()).laps[0]
-
-    assert (lap.ascent_m, lap.descent_m) == (12.0, 8.0)
-    assert isinstance(lap.ascent_m, float)
-
-
-def test_missing_lap_elevation_gives_none() -> None:
-    """An invalid field is absent from the decoded message: None, and not an error."""
-    messages = fake_messages()
-    messages["lap_mesgs"] = [fake_lap(START, total_ascent=None, total_descent=None)]
-
-    lap = _build_activity(messages).laps[0]
-
-    assert lap.ascent_m is None
-    assert lap.descent_m is None
 
 
 def test_watch_hr_max_comes_from_the_session_time_in_zone() -> None:

@@ -1,7 +1,10 @@
 """Hand-built runs stored in a test database, shared by test_analysis.py and test_progress.py.
 
 Flat laps of 10 min at 6:00 /km, so each EF is easy to check by hand (EF = speed in
-m/min / HR). Not a test file (no `test_` prefix): pytest imports it like any module,
+m/min / HR). The first 10 min are the warm-up removed by ef-1 (science.md §5): with laps
+of 10 min, the first lap is removed whole and the portion starts at lap 2.
+
+Not a test file (no `test_` prefix): pytest imports it like any module,
 because tests/unit is on sys.path (no __init__.py, default "prepend" import mode).
 """
 
@@ -16,7 +19,7 @@ from coach.db.engine import make_engine, upgrade_schema
 from coach.db.tables import ActivityRow, LapRow
 
 EASY = 1000 / 360  # 6:00 /km, in m/s
-WARM_UP = 1000 / 540  # 9:00 /km: never steady with EASY laps, so left out of the portion
+WARM_UP = 1000 / 540  # 9:00 /km: removed with the first 10 min anyway
 WARM_UP_HR = 120
 LAP_S = 10 * 60
 LOCAL_OFFSET = timedelta(hours=1)
@@ -37,20 +40,18 @@ def ef_at(hr: float) -> float:
     return EASY * 60 / hr
 
 
-def _lap(index: int, start: datetime, speed: float, hr: int) -> LapRow:
+def _lap(index: int, start: datetime, speed: float, hr: int, lap_s: float) -> LapRow:
     return LapRow(
         lap_index=index,
-        start_time_utc=start + (index - 1) * timedelta(seconds=LAP_S),
-        end_time_utc=start + index * timedelta(seconds=LAP_S),
-        distance_m=speed * LAP_S,
-        timer_time_s=LAP_S,
-        elapsed_time_s=LAP_S,
+        start_time_utc=start + (index - 1) * timedelta(seconds=lap_s),
+        end_time_utc=start + index * timedelta(seconds=lap_s),
+        distance_m=speed * lap_s,
+        timer_time_s=lap_s,
+        elapsed_time_s=lap_s,
         avg_speed_mps=speed,
         avg_hr=hr,
         max_hr=hr + 5,
         trigger="time",
-        ascent_m=0.0,  # known and flat: no grade flag
-        descent_m=0.0,
     )
 
 
@@ -58,25 +59,30 @@ def add_run(
     engine: Engine,
     day: date,
     hr: int = 145,
-    lap_count: int = 4,
+    lap_count: int = 5,  # the first 10 min removed: 4 laps in the portion, no few_laps
     watch_hr_max: int | None = WATCH_HR_MAX,
     warm_up: bool = False,
     name: str | None = None,
+    lap_s: float = LAP_S,
+    elevation_gain_m: float | None = 0.0,
+    elevation_loss_m: float | None = 0.0,
 ) -> int:
-    """One flat run at 7:00 UTC (8:00 local): `lap_count` laps of 10 min at 6:00 /km and
-    `hr`, after a 10 min warm-up lap at 9:00 /km and 120 bpm if `warm_up`. Returns its id.
+    """One run at 7:00 UTC (8:00 local): `lap_count` laps of `lap_s` at 6:00 /km and
+    `hr`, after a warm-up lap at 9:00 /km and 120 bpm if `warm_up`. Returns its id.
 
     The run totals cover every lap, warm-up included: they differ from the portion's.
+    Elevation corrected by Garmin: 0 by default (known and flat, no grade flag); None for
+    a run without a corrected elevation.
     """
     start = datetime(day.year, day.month, day.day, 7, 0, tzinfo=UTC)
     warm_up_lap = [(WARM_UP, WARM_UP_HR)] if warm_up else []
     speeds_and_hrs = warm_up_lap + [(EASY, hr)] * lap_count
     laps = [
-        _lap(index, start, speed, lap_hr)
+        _lap(index, start, speed, lap_hr, lap_s)
         for index, (speed, lap_hr) in enumerate(speeds_and_hrs, start=1)
     ]
     distance_m = sum(lap.distance_m for lap in laps)
-    duration_s = LAP_S * len(laps)
+    duration_s = lap_s * len(laps)
     run = ActivityRow(
         source="garmin",
         external_id=day.isoformat(),
@@ -100,6 +106,8 @@ def add_run(
         avg_hr=round(sum(lap_hr for _, lap_hr in speeds_and_hrs) / len(laps)),  # equal laps
         max_hr=hr + 5,
         watch_hr_max=watch_hr_max,
+        elevation_gain_m=elevation_gain_m,
+        elevation_loss_m=elevation_loss_m,
         laps=laps,
     )
     with Session(engine) as session, session.begin():

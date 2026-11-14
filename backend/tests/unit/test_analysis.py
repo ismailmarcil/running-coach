@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
-from stored_runs import FROM, LAP_S, WATCH_HR_MAX, add_run, ef_at, label, new_engine
+from stored_runs import EASY, FROM, LAP_S, WATCH_HR_MAX, add_run, ef_at, label, new_engine
 
 from coach.analytics import profile
 from coach.analytics.analysis import get_activity_analysis
@@ -40,7 +40,7 @@ def test_an_unknown_id_gives_none(engine: Engine) -> None:
 
 
 def test_a_steady_run_gives_its_ef_and_its_portion_in_local_time(engine: Engine) -> None:
-    run_id = add_run(engine, FROM)
+    run_id = add_run(engine, FROM)  # 5 laps of 10 min: lap 1 is the warm-up, removed
 
     result = analysis_of(engine, run_id)
 
@@ -54,10 +54,26 @@ def test_a_steady_run_gives_its_ef_and_its_portion_in_local_time(engine: Engine)
     assert result.flags == []
     assert result.reliability == Reliability.HIGH
     assert result.portion is not None
-    assert (result.portion.first_lap, result.portion.last_lap) == (1, 4)
-    assert result.portion.start_time_local == datetime(2026, 10, 1, 8, 0)
-    assert result.portion.end_time_local == datetime(2026, 10, 1, 8, 40)
+    assert (result.portion.first_lap, result.portion.last_lap) == (2, 5)
+    assert result.portion.start_time_local == datetime(2026, 10, 1, 8, 10)
+    assert result.portion.end_time_local == datetime(2026, 10, 1, 8, 50)
     assert result.portion.duration_s == 4 * LAP_S
+    assert result.portion.distance_m == pytest.approx(EASY * 4 * LAP_S)
+    assert result.portion.first_lap_fraction == 1.0
+
+
+def test_the_portion_starts_after_the_warm_up_inside_the_first_lap(engine: Engine) -> None:
+    # Spec: 35 min in laps of 7 min. Lap 2 (8:07 to 8:14 local) keeps its last 4 min.
+    run_id = add_run(engine, FROM, lap_count=5, lap_s=7 * 60)
+
+    result = analysis_of(engine, run_id)
+
+    assert result is not None and result.portion is not None
+    assert (result.portion.first_lap, result.portion.last_lap) == (2, 5)
+    assert result.portion.start_time_local == datetime(2026, 10, 1, 8, 10)
+    assert result.portion.duration_s == pytest.approx(25 * 60)
+    assert result.portion.distance_m == pytest.approx(EASY * 25 * 60)
+    assert result.portion.first_lap_fraction == pytest.approx(4 / 7)
 
 
 def test_the_entered_hr_max_wins_over_the_watch(engine: Engine) -> None:
@@ -83,6 +99,29 @@ def test_without_any_hr_max_the_run_is_flagged(engine: Engine) -> None:
     assert result.flags == [Flag.HR_MAX_UNKNOWN]
 
 
+# --- Grade (science.md §8) -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("gain", "loss", "flags"),
+    [
+        (26.0, 26.0, []),  # spec: 26 m corrected on 8.3 km, 0.6 %: not hilly
+        (150.0, 150.0, [Flag.HILLY]),  # 3.6 %
+        (None, None, [Flag.GRADE_UNKNOWN]),  # no summary, or not corrected
+    ],
+)
+def test_the_grade_comes_from_the_corrected_elevation_of_the_run(
+    engine: Engine, gain: float | None, loss: float | None, flags: list[Flag]
+) -> None:
+    run_id = add_run(engine, FROM, elevation_gain_m=gain, elevation_loss_m=loss)
+
+    result = analysis_of(engine, run_id)
+
+    assert result is not None
+    assert result.analysable
+    assert result.flags == flags
+
+
 # --- Labels (F10) ---------------------------------------------------------------------------
 
 
@@ -98,9 +137,10 @@ def test_an_intervals_run_is_excluded_by_its_label(engine: Engine) -> None:
     assert result.ef is None
 
 
-def test_an_easy_run_above_the_ceiling_is_analysed(engine: Engine) -> None:
-    unlabelled = add_run(engine, FROM, hr=170)  # ceiling 150: no usable lap
-    easy = add_run(engine, FROM + timedelta(days=1), hr=170)
+def test_an_easy_run_above_the_ceiling_is_analysed_and_flagged(engine: Engine) -> None:
+    # Spec: 164 bpm is 82 % of the watch HR max (200); ceiling 150.
+    unlabelled = add_run(engine, FROM, hr=164)  # no usable lap
+    easy = add_run(engine, FROM + timedelta(days=1), hr=164)
     label(engine, easy, ["easy"])
 
     without_label = analysis_of(engine, unlabelled)
@@ -109,4 +149,5 @@ def test_an_easy_run_above_the_ceiling_is_analysed(engine: Engine) -> None:
     assert without_label is not None and not without_label.analysable
     assert with_label is not None
     assert with_label.analysable
-    assert with_label.ef == pytest.approx(ef_at(170))
+    assert with_label.ef == pytest.approx(ef_at(164))
+    assert with_label.flags == [Flag.ABOVE_AEROBIC_CEILING]

@@ -53,9 +53,14 @@ def insert_activity(
     sha256: str,
     name: str | None,
     activity: ParsedActivity,
+    *,
+    elevation_gain_m: float | None = None,
+    elevation_loss_m: float | None = None,
 ) -> ActivityRow:
     """Add an activity and its laps to the session, with its aggregation keys.
 
+    The elevation is the one corrected by Garmin, read from the summary JSON by the
+    caller; None (the default) means unknown, as for a FIT without a summary.
     Nothing is written until the caller's transaction commits.
     """
     row = ActivityRow(
@@ -82,6 +87,8 @@ def insert_activity(
         avg_hr=activity.avg_hr,
         max_hr=activity.max_hr,
         watch_hr_max=activity.watch_hr_max,
+        elevation_gain_m=elevation_gain_m,
+        elevation_loss_m=elevation_loss_m,
         laps=[
             LapRow(
                 lap_index=lap.index,
@@ -94,8 +101,6 @@ def insert_activity(
                 avg_hr=lap.avg_hr,
                 max_hr=lap.max_hr,
                 trigger=lap.trigger,
-                ascent_m=lap.ascent_m,
-                descent_m=lap.descent_m,
             )
             for lap in activity.laps
         ],

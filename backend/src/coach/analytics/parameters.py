@@ -14,6 +14,9 @@ class EfParameters:
     algorithm_version: str = "ef-1"
     # Aerobic ceiling = this fraction of HR max (science.md §3).
     aerobic_ceiling_fraction: float = 0.75
+    # Timer time removed at the start of the run before finding the portion: the warm-up
+    # (science.md §5, step 0). The lap that contains this instant is cut in proportion.
+    warmup_s: float = 10 * 60
     # A sequence of laps is steady when the time-weighted coefficient of variation of
     # their speeds (std / mean, a ratio, not a percentage) is at or below this value.
     max_speed_cv: float = 0.05
@@ -23,11 +26,8 @@ class EfParameters:
     min_laps_for_decoupling: int = 2
     # Fewer laps in the portion: flag "few_laps".
     few_laps_below: int = 4
-    # Mean absolute grade of the portion above this value (%): flag "hilly".
+    # Mean absolute grade of the whole run above this value (%): flag "hilly" (science.md §8).
     hilly_grade_pct: float = 2.0
-    # Grades of the two halves differ by more than this (percentage points):
-    # flag "uneven_terrain".
-    uneven_halves_grade_pct: float = 1.0
     # Decoupling from 0 to below this value (%): verdict "stable"; at or above: "drift";
     # below 0: "negative" (science.md §7.2).
     good_decoupling_pct: float = 5.0
