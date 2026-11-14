@@ -5,7 +5,8 @@
 // the plot scrolls horizontally when the laps need more than the available width, while
 // both axes stay in place. Tooltip on the hovered lap. Values are the API's, only formatted
 // and placed. Optional highlight of the analysed portion (design.md §7.1): band behind its
-// laps, other laps dimmed, dashed "½" line at its middle in time, sentence under the chart.
+// laps (from inside the first one when the warm-up cut falls in it), other laps dimmed,
+// dashed "½" line at its middle in time, sentence under the chart.
 
 import { useState } from "react";
 
@@ -21,6 +22,7 @@ import {
   formatDuration,
   formatHeartRate,
   formatPace,
+  formatPortionSize,
 } from "@/domain/format";
 import { lapLabelStep, showsLapLabel } from "@/domain/lap-labels";
 import { portionGeometry } from "@/domain/portion-geometry";
@@ -206,8 +208,8 @@ export function LapChart({ laps, highlight }: LapChartProps) {
             ))}
             {geometry !== null && (
               <RangeBand
-                x={geometry.firstSlot * lapWidth}
-                width={(geometry.lastSlot - geometry.firstSlot + 1) * lapWidth}
+                x={geometry.start * lapWidth}
+                width={(geometry.lastSlot + 1 - geometry.start) * lapWidth}
                 top={TOP - 6}
                 bottom={BOTTOM}
                 visible={visible}
@@ -295,8 +297,8 @@ type PortionTextProps = {
 };
 
 /**
- * Two light lines under the chart: which laps were analysed and for how long, then what the
- * dashed line means. Always laid out (transparent when hidden), so the card never jumps.
+ * Two light lines under the chart: which laps were analysed, over what distance and time,
+ * then what the dashed line means. Always laid out (transparent when hidden), so the card never jumps.
  */
 function PortionText({ highlight, visible }: PortionTextProps) {
   const t = useT();
@@ -305,7 +307,7 @@ function PortionText({ highlight, visible }: PortionTextProps) {
   const values = {
     first: formatCount(portion.first_lap, locale),
     last: formatCount(portion.last_lap, locale),
-    duration: formatDuration(portion.duration_s, locale),
+    size: formatPortionSize(portion.distance_m, portion.duration_s, locale),
   };
   return (
     <div

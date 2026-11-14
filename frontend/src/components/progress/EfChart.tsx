@@ -26,6 +26,7 @@ import {
   formatHeartRate,
   formatPace,
   formatPercent,
+  formatPortionSize,
   formatShortDate,
 } from "@/domain/format";
 import type { Period } from "@/domain/period";
@@ -234,6 +235,11 @@ function RunTooltip({ point }: { point: EfPoint }) {
   const rows: [string, string][] = [
     [t("progress.ef.tooltip.ef"), formatEf(point.ef, locale)],
     [t("progress.ef.tooltip.decoupling"), formatPercent(point.decoupling_pct, locale)],
+    // Pace and HR below are those of this part, not of the whole run.
+    [
+      t("progress.ef.tooltip.analysedPart"),
+      formatPortionSize(point.portion_distance_m, point.portion_duration_s, locale),
+    ],
     [t("activity.pace"), formatPace(point.avg_pace_s_per_km, locale)],
     [t("activity.avgHr"), formatHeartRate(point.avg_hr, locale)],
     [t("progress.ef.tooltip.reliability"), t(`progress.ef.reliability.${point.reliability}`)],
@@ -253,7 +259,6 @@ function RunTooltip({ point }: { point: EfPoint }) {
           separated
         />
       </dl>
-      <div className="mt-1 text-secondary">{t("progress.ef.tooltip.portion")}</div>
     </div>
   );
 }

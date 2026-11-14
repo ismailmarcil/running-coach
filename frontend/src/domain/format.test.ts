@@ -16,6 +16,7 @@ import {
   formatMonth,
   formatPace,
   formatPercent,
+  formatPortionSize,
   formatShortDate,
   formatSignedPercent,
   formatWeekStart,
@@ -46,6 +47,17 @@ describe("formatDuration", () => {
 
   it("rounds to the nearest second", () => {
     expect(formatDuration(1933.26, "en")).toBe("32:13");
+  });
+});
+
+describe("formatPortionSize", () => {
+  it("shows the distance with 1 decimal and the timer time", () => {
+    expect(formatPortionSize(8234, 3134, "en")).toBe("8.2 km · 52:14");
+    expect(formatPortionSize(8000, 1200, "en")).toBe("8.0 km · 20:00");
+  });
+
+  it("shows h:mm:ss from one hour", () => {
+    expect(formatPortionSize(12480.4, 4350, "en")).toBe("12.5 km · 1:12:30");
   });
 });
 

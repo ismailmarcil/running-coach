@@ -265,7 +265,7 @@ The period is chosen by the user. **One point per eligible run** (date, EF), wit
 
 ## 13. Parameters
 
-All thresholds are explicit parameters, defined in **one place in the code** (`analytics/parameters.py`): an immutable object holding the current values and the algorithm version.
+All thresholds are explicit parameters, defined in **one place in the code** (`analytics/science/parameters.py`): an immutable object holding the current values and the algorithm version.
 
 - The analysis functions **receive** this object as an argument (no global state). The application uses the default values; tests can pass other values without touching any configuration.
 - These values are **not** in `.env`: they are part of the algorithm, identical for every user and versioned with the code. A user changing them locally would get numbers that no longer match this document.

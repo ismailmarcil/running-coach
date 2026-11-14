@@ -245,6 +245,10 @@ export interface components {
             end_time_local: string;
             /** Duration S */
             duration_s: number;
+            /** Distance M */
+            distance_m: number;
+            /** First Lap Fraction */
+            first_lap_fraction: number;
         };
         /**
          * DecouplingVerdict
@@ -274,6 +278,10 @@ export interface components {
             avg_pace_s_per_km: number;
             /** Avg Hr */
             avg_hr: number;
+            /** Portion Distance M */
+            portion_distance_m: number;
+            /** Portion Duration S */
+            portion_duration_s: number;
             reliability: components["schemas"]["Reliability"];
             /** Trend Ef */
             trend_ef: number | null;
@@ -306,7 +314,7 @@ export interface components {
          * @description Why a computed result may be less reliable (science.md §11).
          * @enum {string}
          */
-        Flag: "hilly" | "uneven_terrain" | "few_laps" | "treadmill" | "hr_max_unknown" | "grade_unknown";
+        Flag: "hilly" | "few_laps" | "treadmill" | "hr_max_unknown" | "grade_unknown" | "above_aerobic_ceiling";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */

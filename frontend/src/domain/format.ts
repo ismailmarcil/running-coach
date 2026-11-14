@@ -21,6 +21,21 @@ export function formatDuration(seconds: number, locale: string): string {
   return clock(seconds, locale);
 }
 
+/**
+ * Size of the analysed portion: 8234 m, 3134 s -> "8.2 km · 52:14" (1:12:30 from one hour).
+ * One decimal for the distance: a stretch of a run, not a total. Same text on the Progress
+ * tooltip and under the laps chart.
+ */
+export function formatPortionSize(meters: number, seconds: number, locale: string): string {
+  const km = new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "kilometer",
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+  return `${km.format(meters / 1000)} · ${formatDuration(seconds, locale)}`;
+}
+
 /** 342 s/km -> "5:42 /km"; null (no distance) -> "–". */
 export function formatPace(secondsPerKm: number | null, locale: string): string {
   return secondsPerKm === null ? MISSING : `${clock(secondsPerKm, locale)} /km`;
