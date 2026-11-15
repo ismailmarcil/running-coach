@@ -82,7 +82,7 @@ class WeekList(BaseModel):
 
 
 class Label(BaseModel):
-    """One label of the catalogue (F10, science.md §4). The front end translates the code."""
+    """One label of the catalogue (F10, science.md §3). The front end translates the code."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -165,13 +165,13 @@ class EfPoint(BaseModel):
     portion_distance_m: float
     portion_duration_s: float  # timer time: pauses excluded
     reliability: Reliability
-    # 4-week average (science.md §12.1): mean EF of the eligible runs of the 28 days ending
+    # 4-week average (science.md §9): mean EF of the eligible runs of the 28 days ending
     # with this run; None when that window holds fewer than 3 runs (a gap in the line).
     trend_ef: float | None
 
 
 class TrendLine(BaseModel):
-    """Overall trend (science.md §12.2): the Theil-Sen line at the first and the last run.
+    """Overall trend (science.md §9): the Theil-Sen line at the first and the last run.
 
     The EF values are those of the line, not of the runs. The front draws a straight
     segment between the two ends.

@@ -99,7 +99,7 @@ def test_without_any_hr_max_the_run_is_flagged(engine: Engine) -> None:
     assert result.flags == [Flag.HR_MAX_UNKNOWN]
 
 
-# --- Grade (science.md §8) -----------------------------------------------------------------
+# --- Grade (science.md §7) -----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

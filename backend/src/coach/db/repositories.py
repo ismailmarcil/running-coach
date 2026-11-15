@@ -5,7 +5,7 @@ starts and ends (one transaction per activity in `coach process`).
 """
 
 from collections.abc import Collection
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import ColumnElement, Exists, and_, delete, exists, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from coach.db.tables import (
     ActivityAnnotationRow,
     ActivityRow,
+    AeroAnswerRow,
     LabelRow,
     LapRow,
     UserProfileRow,
@@ -244,4 +245,35 @@ def _has_annotation(*criteria: ColumnElement[bool]) -> Exists:
         ActivityAnnotationRow.source == ActivityRow.source,
         ActivityAnnotationRow.external_id == ActivityRow.external_id,
         *criteria,
+    )
+
+
+def get_aero_answer(session: Session, key: str) -> AeroAnswerRow | None:
+    """The cached text of the coach for this fingerprint, or None."""
+    return session.get(AeroAnswerRow, key)
+
+
+def save_aero_answer(
+    session: Session,
+    key: str,
+    prompt_version: str,
+    model: str,
+    headline: str,
+    answer: str,
+    created_at: datetime,
+) -> None:
+    """Store a text of the coach under its fingerprint, replacing any row with that key.
+
+    merge, not add: two requests for the same card may both miss the cache and both
+    write; the second one then replaces the first instead of failing on the key.
+    """
+    session.merge(
+        AeroAnswerRow(
+            key=key,
+            prompt_version=prompt_version,
+            model=model,
+            headline=headline,
+            answer=answer,
+            created_at=created_at,
+        )
     )

@@ -1,8 +1,8 @@
 """SQLite tables (SQLAlchemy ORM): the shape of what `coach process` stores.
 
 The activities and laps tables are a derived view of data/raw/: rebuilt at any time.
-user_profile and activity_annotations hold user data, labels the label catalogue:
-they survive a rebuild.
+user_profile and activity_annotations hold user data, labels the label catalogue,
+aero_answers the texts of the coach: they survive a rebuild.
 Each class is a table, each attribute a column, each instance a row.
 """
 
@@ -118,7 +118,7 @@ class UserProfileRow(Base):
 
 
 class LabelRow(Base):
-    """One label of the catalogue (F10, science.md §4). Filled by migration 0004."""
+    """One label of the catalogue (F10, science.md §3). Filled by migration 0004."""
 
     __tablename__ = "labels"
 
@@ -140,3 +140,22 @@ class ActivityAnnotationRow(Base):
     source: Mapped[str] = mapped_column(primary_key=True)
     external_id: Mapped[str] = mapped_column(primary_key=True)
     label: Mapped[str] = mapped_column(ForeignKey("labels.code"), primary_key=True)
+
+
+class AeroAnswerRow(Base):
+    """One text of the coach (Aero), cached by the fingerprint of what produced it.
+
+    The key is a hash of the context, the prompt version and the model: a new run, label
+    or prompt changes the key, and the text is written again. Old rows are never read
+    again and stay (no cleanup in V1). Not emptied by a rebuild: a context with the same
+    content, ids included, gives the same key and still matches its text.
+    """
+
+    __tablename__ = "aero_answers"
+
+    key: Mapped[str] = mapped_column(primary_key=True)  # sha256, 64 hex characters
+    prompt_version: Mapped[str]  # also in the key; stored to see what wrote the text
+    model: Mapped[str]
+    headline: Mapped[str]
+    answer: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)

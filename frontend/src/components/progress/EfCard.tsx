@@ -1,6 +1,6 @@
 "use client"; // opens the "i" panel and shows the trend while the % is hovered: runs in the browser
 
-// "Aerobic efficiency (EF)" card of the Progress page (spec: Progress page, science.md §12).
+// "Aerobic efficiency (EF)" card of the Progress page (spec: Progress page, science.md §9).
 // Title line: title, "i" button (explanation panel), the card's own type filter; on the right
 // the change over the period and the number of runs. Then the chart and its legend, or the
 // empty states. Every number is the API's: the front only chooses which message to show.
@@ -18,7 +18,7 @@ import { useRevealOnHover } from "@/hooks/useRevealOnHover";
 import { useLocale, useT } from "@/hooks/useT";
 import type { EfSeries, Label, LabelFamily } from "@/lib/api/types";
 
-/** The EF only uses aerobic runs (science.md §4): its filter greys the non-aerobic family. */
+/** The EF only uses aerobic runs (science.md §3): its filter greys the non-aerobic family. */
 const DISABLED_FAMILIES: LabelFamily[] = ["non_aerobic"];
 
 /** id of the explanation panel, named by the "i" button (aria-controls). */

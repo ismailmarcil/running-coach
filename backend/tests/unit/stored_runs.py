@@ -1,7 +1,7 @@
 """Hand-built runs stored in a test database, shared by test_analysis.py and test_progress.py.
 
 Flat laps of 10 min at 6:00 /km, so each EF is easy to check by hand (EF = speed in
-m/min / HR). The first 10 min are the warm-up removed by ef-1 (science.md §5): with laps
+m/min / HR). The first 10 min are the warm-up removed by ef-1 (science.md §4): with laps
 of 10 min, the first lap is removed whole and the portion starts at lap 2.
 
 Not a test file (no `test_` prefix): imported like any module, because tests/unit is

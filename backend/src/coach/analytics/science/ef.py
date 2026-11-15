@@ -1,4 +1,4 @@
-"""Efficiency factor (EF) and decoupling of one run, algorithm ef-1 (science.md §2 to §12).
+"""Efficiency factor (EF) and decoupling of one run, algorithm ef-1 (science.md §1 to §8).
 
 Pure functions on segments: no database, no configuration. The caller loads the run,
 builds its segments, calls analyse_run and attaches the result to the run's identity.
@@ -15,11 +15,11 @@ from coach.analytics.science.pace import pace_s_per_km
 from coach.analytics.science.parameters import EfParameters
 from coach.domain.models import LabelFamily, Lap
 
-TREADMILL = "treadmill"  # both a FIT sub_sport and a context label (science.md §11)
+TREADMILL = "treadmill"  # both a FIT sub_sport and a context label (science.md §8)
 
 
 class Reason(StrEnum):
-    """Why EF or decoupling was not computed (science.md §11)."""
+    """Why EF or decoupling was not computed (science.md §3, §4, §6)."""
 
     EXCLUDED_BY_LABEL = "excluded_by_label"
     NO_STEADY_PORTION = "no_steady_portion"
@@ -28,7 +28,7 @@ class Reason(StrEnum):
 
 
 class Flag(StrEnum):
-    """Why a computed result may be less reliable (science.md §11)."""
+    """Why a computed result may be less reliable (science.md §8)."""
 
     HILLY = "hilly"
     FEW_LAPS = "few_laps"
@@ -39,7 +39,7 @@ class Flag(StrEnum):
 
 
 class DecouplingVerdict(StrEnum):
-    """Reading of the decoupling (science.md §7.2), so that no client applies a threshold."""
+    """Reading of the decoupling (science.md §6), so that no client applies a threshold."""
 
     NEGATIVE = "negative"
     STABLE = "stable"
@@ -54,7 +54,7 @@ class Reliability(StrEnum):
 
 @dataclass(frozen=True)
 class RunLabel:
-    """A label set on the run (science.md §4), with its family from the catalogue."""
+    """A label set on the run (science.md §3), with its family from the catalogue."""
 
     code: str
     family: LabelFamily
@@ -62,7 +62,7 @@ class RunLabel:
 
 @dataclass(frozen=True)
 class Segment:
-    """The unit of calculation (science.md §2.1): one lap in ef-1."""
+    """The unit of calculation (science.md §1): one lap in ef-1."""
 
     lap_index: int  # the lap it comes from: lets the result name the laps of the portion
     start_utc: datetime
@@ -171,7 +171,7 @@ def _total_duration(segments: Sequence[Segment]) -> float:
     return sum(s.duration_s for s in segments)
 
 
-# --- Heart rate ceiling and usable laps (science.md §3, §5.1) ----------------------------
+# --- Heart rate ceiling and usable laps (science.md §2, §4) -------------------------------
 
 
 def choose_hr_max(entered_bpm: int | None, watch_bpm: int | None) -> int | None:
@@ -184,6 +184,14 @@ def aerobic_ceiling(hr_max: int | None, params: EfParameters) -> float | None:
     return None if hr_max is None else hr_max * params.aerobic_ceiling_fraction
 
 
+def hr_above_ceiling_bpm(avg_hr: float, ceiling: float | None) -> float | None:
+    """How far an average HR is above the aerobic ceiling (negative: below it), in bpm.
+
+    None when the ceiling is unknown (no HR max).
+    """
+    return None if ceiling is None else avg_hr - ceiling
+
+
 def is_usable(segment: Segment, ceiling: float | None) -> bool:
     """Has a speed and a HR, and the HR is at or below the ceiling (when there is one)."""
     if segment.avg_speed_mps is None or segment.avg_speed_mps <= 0 or segment.avg_hr is None:
@@ -191,7 +199,7 @@ def is_usable(segment: Segment, ceiling: float | None) -> bool:
     return ceiling is None or segment.avg_hr <= ceiling
 
 
-# --- Steadiness and portion (science.md §5) ---------------------------------------------
+# --- Steadiness and portion (science.md §4) ---------------------------------------------
 
 
 def speed_cv(segments: Sequence[Segment]) -> float:
@@ -224,7 +232,7 @@ def find_portion(
     return best
 
 
-# --- EF and decoupling (science.md §6, §7) ----------------------------------------------
+# --- EF and decoupling (science.md §5, §6) ----------------------------------------------
 
 
 def mean_speed_mps(segments: Sequence[Segment]) -> float:
@@ -260,7 +268,7 @@ def _part(segment: Segment, start: float, end: float) -> Segment:
 def split_at(segments: Sequence[Segment], at_s: float) -> tuple[list[Segment], list[Segment]]:
     """Split at `at_s` seconds of timer time; the segment containing it is shared by time.
 
-    Used for the halves (science.md §7.1) and for the warm-up (§5, step 0).
+    Used for the halves (science.md §6) and for the warm-up (§4, step 0).
     """
     before: list[Segment] = []
     after: list[Segment] = []
@@ -305,7 +313,7 @@ def decoupling_verdict(pct: float | None, params: EfParameters) -> DecouplingVer
     return DecouplingVerdict.DRIFT
 
 
-# --- Grade (science.md §8) --------------------------------------------------------------
+# --- Grade (science.md §7) --------------------------------------------------------------
 
 
 def mean_abs_grade_pct(
@@ -321,7 +329,7 @@ def mean_abs_grade_pct(
     return (gain_m + loss_m) / distance_m * 100
 
 
-# --- Flags and reliability (science.md §11) ---------------------------------------------
+# --- Flags and reliability (science.md §8) ----------------------------------------------
 
 
 def reliability(flags: Sequence[Flag]) -> Reliability:
@@ -331,7 +339,7 @@ def reliability(flags: Sequence[Flag]) -> Reliability:
     return Reliability.MEDIUM if len(flags) == 1 else Reliability.LOW
 
 
-# --- Orchestration (science.md §9) ------------------------------------------------------
+# --- Orchestration (science.md §4 to §8) -----------------------------------------------
 
 
 def _portion(portion: Sequence[Segment], segments: Sequence[Segment]) -> Portion:
@@ -375,7 +383,7 @@ def analyse_run(
     params: EfParameters,
     labels: frozenset[RunLabel] = frozenset(),
 ) -> RunAnalysis:
-    """EF and decoupling of one run, from its ordered segments (science.md §9).
+    """EF and decoupling of one run, from its ordered segments (science.md §4 to §8).
 
     grade_pct: mean absolute grade of the whole run (mean_abs_grade_pct), None if unknown.
     """
@@ -414,7 +422,7 @@ def analyse_run(
 
     # 7. Grade: that of the whole run, received from the caller (grade_pct).
 
-    # 8. Flags, in the order of science.md §11.
+    # 8. Flags, in the order of science.md §8.
     portion_hr = mean_hr(portion)
     flags: list[Flag] = []
     if grade_pct is not None and grade_pct > params.hilly_grade_pct:

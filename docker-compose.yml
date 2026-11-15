@@ -9,9 +9,17 @@ services:
     # `docker compose down` stop it cleanly.
     command: sh -c "coach sync; coach process; exec coach serve --host 0.0.0.0"
     environment:
+      # Paths inside the container: fixed here, the folders of the machine are in volumes.
       COACH_DATA_DIR: /data
       GARMINTOKENS: /tokens
       TZ: ${TZ:?set TZ in .env (see .env.example)}
+      # Every other setting of backend/.env, under the same name (defaults of config.py).
+      COACH_SYNC_DEFAULT_DAYS: ${COACH_SYNC_DEFAULT_DAYS:-365}
+      COACH_SYNC_DELAY_S: ${COACH_SYNC_DELAY_S:-1}
+      # Aero, the coach (see .env.example). An empty key disables it: the app still runs.
+      AERO_BASE_URL: ${AERO_BASE_URL:-https://api.groq.com/openai/v1}
+      AERO_API_KEY: ${AERO_API_KEY:-}
+      AERO_MODEL: ${AERO_MODEL:-openai/gpt-oss-120b}
     # Files written to the mounted folders belong to the user of the machine, not root
     # (Linux; no effect with Docker Desktop on macOS)
     user: "${UID:-1000}:${GID:-1000}"

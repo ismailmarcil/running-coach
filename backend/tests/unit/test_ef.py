@@ -1,4 +1,4 @@
-"""Unit tests for the EF and decoupling analysis of one run (ef-1, science.md §2 to §11).
+"""Unit tests for the EF and decoupling analysis of one run (ef-1, science.md §1 to §8).
 
 Hand-built segments: each test describes a run lap by lap, so the expected result can be
 checked by hand. Most runs start with a 10 min warm-up lap, which step 0 removes whole.
@@ -21,6 +21,7 @@ from coach.analytics.science.ef import (
     efficiency_factor,
     eligible_run,
     find_portion,
+    hr_above_ceiling_bpm,
     mean_abs_grade_pct,
     reliability,
     segments_from_laps,
@@ -37,10 +38,10 @@ EASY = 1000 / 360  # 6:00 /km, in m/s
 WARM_UP = 1000 / 540  # 9:00 /km
 FAST = 1000 / 240  # 4:00 /km
 FLAT = 0.0  # mean absolute grade of the whole run (%): known, no grade flag
-# 10 min: exactly the warm-up removed by step 0 (science.md §5), so no lap is cut.
+# 10 min: exactly the warm-up removed by step 0 (science.md §4), so no lap is cut.
 WARM_UP_LAP: tuple[float, float, float] = (10, WARM_UP, 120)
 
-# Labels as the catalogue gives them (science.md §4).
+# Labels as the catalogue gives them (science.md §3).
 EASY_LABEL = RunLabel("easy", LabelFamily.AEROBIC)
 LONG_LABEL = RunLabel("long", LabelFamily.AEROBIC)
 RACE_LABEL = RunLabel("race", LabelFamily.NON_AEROBIC)
@@ -118,7 +119,7 @@ def test_without_any_hr_max_the_result_is_flagged() -> None:
     assert Flag.HR_MAX_UNKNOWN in result.flags
 
 
-# --- Warm-up (science.md §5, step 0) ---------------------------------------------------
+# --- Warm-up (science.md §4, step 0) ---------------------------------------------------
 
 
 def test_the_first_10_minutes_are_removed_and_the_lap_is_cut_in_proportion() -> None:
@@ -250,12 +251,12 @@ def test_on_a_tie_the_earliest_portion_is_kept() -> None:
 
 
 def test_ef_of_the_hand_computed_example() -> None:
-    # 6:00 /km = 166.7 m/min, at 145 bpm: 166.7 / 145 = 1.15 m per beat (science.md §6.1).
+    # 6:00 /km = 166.7 m/min, at 145 bpm: 166.7 / 145 = 1.15 m per beat (science.md §5).
     assert efficiency_factor(make_run([(6, EASY, 145)] * 5)) == pytest.approx(1.15, abs=0.005)
 
 
 def test_speed_and_hr_are_those_of_the_portion_hr_weighted_by_time() -> None:
-    # Warm-up removed (science.md §5); in the portion, 10 min at 140 bpm then 20 min at
+    # Warm-up removed (science.md §4); in the portion, 10 min at 140 bpm then 20 min at
     # 146: (140 × 10 + 146 × 20) / 30 = 144 bpm. Per lap it would be 143; over the whole
     # run, warm-up included, 138.
     segments = make_run([WARM_UP_LAP, (10, EASY, 140), (20, EASY, 146)])
@@ -355,7 +356,7 @@ def test_a_run_not_analysable_is_not_eligible() -> None:
         eligible_run(result)
 
 
-# --- Grade (science.md §8) -------------------------------------------------------------
+# --- Grade (science.md §7) -------------------------------------------------------------
 
 
 def test_the_grade_is_measured_on_the_whole_run() -> None:
@@ -466,3 +467,17 @@ def test_reliability_depends_on_the_number_of_flags() -> None:
     assert reliability([]) == Reliability.HIGH
     assert reliability([Flag.HILLY]) == Reliability.MEDIUM
     assert reliability([Flag.HILLY, Flag.TREADMILL]) == Reliability.LOW
+
+
+# --- Gap to the aerobic ceiling (science.md §2) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("avg_hr", "ceiling", "expected"),
+    [(160.0, 150.0, 10.0), (140.0, 150.0, -10.0), (140.0, None, None)],
+    ids=["above", "below: negative", "no HR max"],
+)
+def test_the_gap_to_the_ceiling_is_signed(
+    avg_hr: float, ceiling: float | None, expected: float | None
+) -> None:
+    assert hr_above_ceiling_bpm(avg_hr, ceiling) == expected

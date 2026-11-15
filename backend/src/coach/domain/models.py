@@ -10,7 +10,7 @@ from enum import StrEnum
 
 
 class LabelFamily(StrEnum):
-    """Family of a run label (science.md §4). Fixed in the code: the analysis depends on it.
+    """Family of a run label (science.md §3). Fixed in the code: the analysis depends on it.
 
     The labels themselves (the catalogue) are in the database and may grow; each belongs
     to exactly one family. The values are those stored in labels.family.

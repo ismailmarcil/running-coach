@@ -1,8 +1,9 @@
 # Never sent to Docker when building the image (archi.md §17): no data, no secrets,
 # nothing that is rebuilt inside the image.
 
-# Secrets and personal data
-.env
+# Secrets and personal data. `**/`: at any depth, not only next to the Dockerfile.
+**/.env
+**/.env.*
 .garminconnect/
 garmin_tokens.json
 *.fit

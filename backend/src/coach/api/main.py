@@ -5,13 +5,15 @@ and "invalid" to 422. A route that writes commits the transaction (services neve
 """
 
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from coach.aero.client import ChatClient
+from coach.aero.service import AeroAnswer, get_progress_ef_answer
 from coach.analytics.models import (
     ActivityAnalysis,
     ActivityCard,
@@ -35,10 +37,13 @@ from coach.analytics.services.progress import get_ef_series
 router = APIRouter(prefix="/api")
 
 
-def create_app(engine: Engine) -> FastAPI:
-    """Build the app around a database engine (a real file for `coach serve`, a test one)."""
+def create_app(engine: Engine, aero_client: ChatClient | None = None) -> FastAPI:
+    """Build the app around a database engine (a real file for `coach serve`, a test one)
+    and the model client of Aero (None: Aero is not configured, its status is "disabled").
+    """
     app = FastAPI(title="garmin-coach")
     app.state.engine = engine
+    app.state.aero_client = aero_client
     app.include_router(router)
     return app
 
@@ -131,6 +136,36 @@ def list_ef(
     if date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
     return get_ef_series(session, date_from, date_to, DEFAULT_PARAMETERS, labels or (), unlabelled)
+
+
+@router.get("/aero/progress-ef")
+def get_aero_progress_ef(
+    request: Request,
+    session: SessionDep,
+    date_from: Annotated[date, Query(alias="from")],
+    date_to: Annotated[date, Query(alias="to")],
+    labels: LabelsQuery = None,
+    unlabelled: bool = False,
+) -> AeroAnswer:
+    """Aero's text for the EF card of Progress: same period and filter as /analysis/ef.
+
+    The status is a code ("ok", "not_enough_data", "disabled", "error"); the text is
+    given only with "ok". May call the model: a few seconds when the text is not cached.
+    """
+    if date_from > date_to:
+        raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
+    answer = get_progress_ef_answer(
+        session,
+        request.app.state.aero_client,
+        date_from,
+        date_to,
+        DEFAULT_PARAMETERS,
+        datetime.now(UTC),
+        labels or (),
+        unlabelled,
+    )
+    session.commit()  # a new text was stored in the cache (nothing to write otherwise)
+    return answer
 
 
 @router.get("/weeks")

@@ -1,6 +1,6 @@
 // Where the analysed portion of a run sits on the laps chart (design.md §7.1): which lap
 // slots it covers, where it starts (possibly inside its first lap, after the warm-up is
-// removed: science.md §5, step 0), and where its middle falls in time (the dashed "½"
+// removed: science.md §4, step 0), and where its middle falls in time (the dashed "½"
 // line, where the decoupling splits the portion). A position for display, like a scale:
 // the portion itself, the kept share of its first lap and the lap boundaries come from the API.
 // Pure: the input types are described here, so domain/ imports nothing from the project.

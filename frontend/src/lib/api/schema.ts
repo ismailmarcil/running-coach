@@ -252,7 +252,7 @@ export interface components {
         };
         /**
          * DecouplingVerdict
-         * @description Reading of the decoupling (science.md §7.2), so that no client applies a threshold.
+         * @description Reading of the decoupling (science.md §6), so that no client applies a threshold.
          * @enum {string}
          */
         DecouplingVerdict: "negative" | "stable" | "drift";
@@ -311,7 +311,7 @@ export interface components {
         };
         /**
          * Flag
-         * @description Why a computed result may be less reliable (science.md §11).
+         * @description Why a computed result may be less reliable (science.md §8).
          * @enum {string}
          */
         Flag: "hilly" | "few_laps" | "treadmill" | "hr_max_unknown" | "grade_unknown" | "above_aerobic_ceiling";
@@ -322,7 +322,7 @@ export interface components {
         };
         /**
          * Label
-         * @description One label of the catalogue (F10, science.md §4). The front end translates the code.
+         * @description One label of the catalogue (F10, science.md §3). The front end translates the code.
          */
         Label: {
             /** Code */
@@ -333,7 +333,7 @@ export interface components {
         };
         /**
          * LabelFamily
-         * @description Family of a run label (science.md §4). Fixed in the code: the analysis depends on it.
+         * @description Family of a run label (science.md §3). Fixed in the code: the analysis depends on it.
          *
          *     The labels themselves (the catalogue) are in the database and may grow; each belongs
          *     to exactly one family. The values are those stored in labels.family.
@@ -380,7 +380,7 @@ export interface components {
         };
         /**
          * Reason
-         * @description Why EF or decoupling was not computed (science.md §11).
+         * @description Why EF or decoupling was not computed (science.md §3, §4, §6).
          * @enum {string}
          */
         Reason: "excluded_by_label" | "no_steady_portion" | "too_short" | "not_enough_laps";
@@ -391,7 +391,7 @@ export interface components {
         Reliability: "high" | "medium" | "low";
         /**
          * TrendLine
-         * @description Overall trend (science.md §12.2): the Theil-Sen line at the first and the last run.
+         * @description Overall trend (science.md §9): the Theil-Sen line at the first and the last run.
          *
          *     The EF values are those of the line, not of the runs. The front draws a straight
          *     segment between the two ends.

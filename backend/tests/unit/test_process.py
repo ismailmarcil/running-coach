@@ -66,7 +66,7 @@ def stored_content(engine: Engine) -> list[tuple]:
         ]
 
 
-# Garmin summary of a run whose elevation Garmin corrected (science.md §8.1).
+# Garmin summary of a run whose elevation Garmin corrected (science.md §7).
 CORRECTED = {"isElevationCorrected": True, "elevationGain": 26.0, "elevationLoss": 25.5}
 
 
@@ -310,7 +310,7 @@ def test_raw_files_are_never_modified(raw_root: Path, tmp_path: Path) -> None:
         assert (raw_root / original.relative_to(snapshot)).read_bytes() == original.read_bytes()
 
 
-# ---- Elevation corrected by Garmin (science.md §8.1) ----
+# ---- Elevation corrected by Garmin (science.md §7) ----
 
 
 @pytest.mark.parametrize(

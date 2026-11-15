@@ -86,7 +86,7 @@ def process(store: RawStore, engine: Engine, rebuild: bool = False) -> ProcessRe
 
 
 def corrected_elevation(summary: dict[str, Any]) -> tuple[float | None, float | None]:
-    """Elevation gain and loss of the run from the Garmin summary (science.md §8.1).
+    """Elevation gain and loss of the run from the Garmin summary (science.md §7).
 
     Kept only when Garmin corrected them from a terrain model (isElevationCorrected):
     the watch's own values come from GPS altitude on a watch without a barometer, and

@@ -7,16 +7,20 @@ test_progress.py: here,
 only HTTP matters (routes, parameters, status codes, JSON shape).
 """
 
+import json
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from coach.aero.client import FakeChatClient
 from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.api.main import create_app
 from coach.db.engine import make_engine, upgrade_schema
 from coach.ingestion.process import process
 from coach.storage.raw_store import RawStore
+from stored_runs import FROM, TO, add_run
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 FIXTURE_IDS = ("21405677361", "23012624490", "24725700236")
@@ -180,7 +184,7 @@ EASY_RUN_DAY = "2026-10-14"
 def label_easy_run(client: TestClient) -> int:
     """Label the run of 14/10 easy, and return its id.
 
-    Once the warm-up is removed (science.md §5), its laps below the aerobic ceiling last
+    Once the warm-up is removed (science.md §4), its laps below the aerobic ceiling last
     11 min only: it needs an aerobic label to be analysable.
     """
     (card,) = client.get(
@@ -398,3 +402,55 @@ def test_ef_series_is_filtered_by_repeated_labels_or_unlabelled(client: TestClie
     assert run_count(labels=["easy", "long"]) == 2  # ?labels=easy&labels=long
     assert run_count(unlabelled="true") == 1  # the Rabat run
     assert run_count(labels="easy", unlabelled="true") == 2
+
+
+# ---- Aero: /api/aero/progress-ef ----
+
+AERO_PERIOD = {"from": FROM.isoformat(), "to": TO.isoformat()}
+
+
+def test_aero_is_disabled_without_a_model_client(client: TestClient) -> None:
+    response = client.get("/api/aero/progress-ef", params=WHOLE_PERIOD)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "disabled",
+        "headline": None,
+        "answer": None,
+        "cached": False,
+    }
+
+
+def test_aero_text_is_returned_then_cached(tmp_path: Path) -> None:
+    # 5 hand-built runs over 16 days (enough for a trend), in a file: see the docstring.
+    engine = make_engine(tmp_path / "coach.db")
+    upgrade_schema(engine)
+    run_ids = [add_run(engine, FROM + timedelta(days=offset)) for offset in [0, 4, 8, 12, 16]]
+    text = {"headline": "Your efficiency is steady.", "answer": f"See [run:{run_ids[0]}]."}
+    fake = FakeChatClient([json.dumps(text)])
+    aero = TestClient(create_app(engine, fake))
+
+    first = aero.get("/api/aero/progress-ef", params=AERO_PERIOD)
+    second = aero.get("/api/aero/progress-ef", params=AERO_PERIOD)
+
+    assert first.status_code == 200
+    assert first.json() == {"status": "ok", **text, "cached": False}
+    assert second.json() == {"status": "ok", **text, "cached": True}  # committed by the route
+    assert len(fake.calls) == 1
+
+
+def test_aero_without_enough_runs_needs_no_model(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "coach.db")
+    upgrade_schema(engine)
+    fake = FakeChatClient([])
+
+    response = TestClient(create_app(engine, fake)).get("/api/aero/progress-ef", params=AERO_PERIOD)
+
+    assert response.json()["status"] == "not_enough_data"
+    assert fake.calls == []
+
+
+def test_aero_with_from_after_to_gives_422(client: TestClient) -> None:
+    params = {"from": "2026-12-31", "to": "2026-01-01"}
+
+    assert client.get("/api/aero/progress-ef", params=params).status_code == 422

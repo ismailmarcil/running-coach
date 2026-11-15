@@ -1,8 +1,8 @@
 # Never sent to Docker when building the image (archi.md §17): no secrets, nothing that
 # is rebuilt inside the image.
 
-# Secrets
-.env*
+# Secrets. `**/`: at any depth, not only next to the Dockerfile.
+**/.env*
 
 # Rebuilt in the image by npm ci and npm run build
 node_modules/

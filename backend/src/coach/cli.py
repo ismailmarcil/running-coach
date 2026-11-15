@@ -12,6 +12,7 @@ import typer
 import uvicorn
 from sqlalchemy.orm import Session
 
+from coach.aero.client import OpenAIChatClient
 from coach.analytics.services import profile
 from coach.api.main import create_app
 from coach.config import Settings
@@ -155,7 +156,14 @@ def serve_command(
     upgrade_schema(engine)  # same as process: the API can start before the first process
     # 127.0.0.1 by default: health data must not be reachable from the local network.
     # In Docker, 0.0.0.0 lets the front container reach it; the port is not published.
-    uvicorn.run(create_app(engine), host=host, port=port)
+    aero_client = None
+    if settings.aero_enabled:
+        aero_client = OpenAIChatClient(
+            settings.aero_base_url,
+            settings.aero_api_key.get_secret_value(),
+            settings.aero_model,
+        )
+    uvicorn.run(create_app(engine, aero_client), host=host, port=port)
 
 
 @app.command("inspect")

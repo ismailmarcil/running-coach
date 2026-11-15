@@ -1,6 +1,6 @@
 "use client"; // measures its width and reacts to the hovered or tapped run: runs in the browser
 
-// EF over the period (Progress page, science.md §12): one filled point per eligible run at
+// EF over the period (Progress page, science.md §9): one filled point per eligible run at
 // its real date, the 4-week average as a neutral line cut where it does not exist, and the
 // overall trend as a light dashed line, shown only when the parent says so (hover or tap on
 // the %). Drawn in real pixels, like the laps chart, so that it stays readable on a phone.
