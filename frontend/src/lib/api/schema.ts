@@ -130,6 +130,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aero/progress-ef": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Aero Progress Ef
+         * @description Aero's text for the EF card of Progress: same period and filter as /analysis/ef.
+         *
+         *     The status is a code ("ok", "not_enough_data", "disabled", "error"); the text is
+         *     given only with "ok". May call the model: a few seconds when the text is not cached.
+         */
+        get: operations["get_aero_progress_ef_api_aero_progress_ef_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/weeks": {
         parameters: {
             query?: never;
@@ -222,6 +245,24 @@ export interface components {
             /** Labels */
             labels: string[];
         };
+        /**
+         * AeroAnswer
+         * @description Response of /api/aero/progress-ef. The status is a code, translated by the front.
+         */
+        AeroAnswer: {
+            status: components["schemas"]["AeroStatus"];
+            /** Headline */
+            headline: string | null;
+            /** Answer */
+            answer: string | null;
+            /** Cached */
+            cached: boolean;
+        };
+        /**
+         * AeroStatus
+         * @enum {string}
+         */
+        AeroStatus: "ok" | "not_enough_data" | "disabled" | "error";
         /**
          * AnalysisPortion
          * @description The steady portion of a run the EF is computed on: which laps, and when.
@@ -639,6 +680,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EfSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_aero_progress_ef_api_aero_progress_ef_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                labels?: string[] | null;
+                unlabelled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AeroAnswer"];
                 };
             };
             /** @description Validation Error */

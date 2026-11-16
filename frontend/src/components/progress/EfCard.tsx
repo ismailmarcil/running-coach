@@ -44,11 +44,12 @@ export function EfCard({ series, period, filter, catalogue, runLinkQuery }: EfCa
   const showTrend = reveal.revealed === "change";
 
   return (
-    <Card className="p-3.5">
+    // data-aero-target, data-aero-title: the anchors Aero looks for in the page (design.md §9.4).
+    <Card className="p-3.5" data-aero-target="progress-ef">
       {/* relative: the filter's menu opens under this whole line (room on a phone) */}
       <div className="relative mb-1 flex items-start justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-secondary">
-          <span>{t("progress.ef.title")}</span>
+          <span data-aero-title>{t("progress.ef.title")}</span>
           <button
             type="button"
             aria-expanded={infoOpen}

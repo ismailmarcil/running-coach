@@ -58,3 +58,9 @@ export type EfPoint = Schemas["EfPoint"];
 
 /** Overall trend: the two ends of the Theil-Sen line (dates and EF of the line, not of runs). */
 export type TrendLine = Schemas["TrendLine"];
+
+/**
+ * Aero's text for the EF card (GET /api/aero/progress-ef): a status code (ok,
+ * not_enough_data, disabled, error) and, with "ok" only, a headline and an answer.
+ */
+export type AeroAnswer = Schemas["AeroAnswer"];

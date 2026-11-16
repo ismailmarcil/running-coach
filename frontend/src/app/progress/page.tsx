@@ -1,7 +1,7 @@
+import { AeroLayer } from "@/components/aero/AeroLayer";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PeriodSelector } from "@/components/period/PeriodSelector";
 import { EfCard } from "@/components/progress/EfCard";
-import { NoteCard } from "@/components/ui/NoteCard";
 import { QuestionSection } from "@/components/ui/QuestionSection";
 import { DEFAULT_PERIOD_PRESET } from "@/config";
 import { resolvePeriod, toSearchParams } from "@/domain/period";
@@ -14,7 +14,7 @@ import { getEfSeries } from "@/services/progress.service";
 /**
  * Progress page (route "/progress"), a server component. Orchestration only:
  * URL -> period and the EF card's filter (domain) -> data (services, in parallel) -> components.
- * The page is made of questions; for now one, answered by the EF card and Garmin Coach.
+ * The page is made of questions; for now one, answered by the EF card and by Aero.
  */
 export default async function ProgressPage({ searchParams }: PageProps<"/progress">) {
   const query = await searchParams;
@@ -22,6 +22,8 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
   const efFilter = resolveTypeFilter(query, EF_FILTER_PREFIX);
   const [efSeries, catalogue] = await Promise.all([getEfSeries(period, efFilter), getLabels()]);
   const t = getT();
+  // A run opened from the chart or from Aero's answer returns here, in the same state.
+  const runLinkQuery = withBack(toQueryString(query), "progress");
 
   return (
     <PageLayout
@@ -38,20 +40,16 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
       }
     >
       <QuestionSection title={t("progress.question.aerobic")}>
-        {/* Chart card 2/3 and Garmin Coach 1/3; stacked under 640 px (sm:). minmax(0, …):
-            a column may shrink below its content, the chart then measures the real width. */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <EfCard
-            series={efSeries}
-            period={period}
-            filter={efFilter}
-            catalogue={catalogue}
-            // A run opened from the chart returns here, in the same state (period and filter).
-            runLinkQuery={withBack(toQueryString(query), "progress")}
-          />
-          <NoteCard title={t("coach.name")} text={t("coach.placeholder")} />
-        </div>
+        <EfCard
+          series={efSeries}
+          period={period}
+          filter={efFilter}
+          catalogue={catalogue}
+          runLinkQuery={runLinkQuery}
+        />
       </QuestionSection>
+      {/* Aero's drop and panel: out of the flow, they take no room in the page. */}
+      <AeroLayer period={period} filter={efFilter} runLinkQuery={runLinkQuery} />
     </PageLayout>
   );
 }
