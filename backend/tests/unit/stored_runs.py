@@ -66,15 +66,18 @@ def add_run(
     lap_s: float = LAP_S,
     elevation_gain_m: float | None = 0.0,
     elevation_loss_m: float | None = 0.0,
+    hour: int = 7,
 ) -> int:
-    """One run at 7:00 UTC (8:00 local): `lap_count` laps of `lap_s` at 6:00 /km and
-    `hr`, after a warm-up lap at 9:00 /km and 120 bpm if `warm_up`. Returns its id.
+    """One run at `hour` UTC (7:00 UTC, 8:00 local, by default): `lap_count` laps of
+    `lap_s` at 6:00 /km and `hr`, after a warm-up lap at 9:00 /km and 120 bpm if
+    `warm_up`. Returns its id. Its identifiers come from its start: several runs a day
+    need different hours.
 
     The run totals cover every lap, warm-up included: they differ from the portion's.
     Elevation corrected by Garmin: 0 by default (known and flat, no grade flag); None for
     a run without a corrected elevation.
     """
-    start = datetime(day.year, day.month, day.day, 7, 0, tzinfo=UTC)
+    start = datetime(day.year, day.month, day.day, hour, 0, tzinfo=UTC)
     warm_up_lap = [(WARM_UP, WARM_UP_HR)] if warm_up else []
     speeds_and_hrs = warm_up_lap + [(EASY, hr)] * lap_count
     laps = [
@@ -85,8 +88,8 @@ def add_run(
     duration_s = lap_s * len(laps)
     run = ActivityRow(
         source="garmin",
-        external_id=day.isoformat(),
-        sha256=day.isoformat(),
+        external_id=start.isoformat(),
+        sha256=start.isoformat(),
         device_serial=None,
         time_created=start,
         sport="running",
