@@ -112,6 +112,7 @@ class EligibleRun:
 
     ef: float
     decoupling_pct: float | None  # None when the portion has a single lap
+    decoupling_verdict: DecouplingVerdict | None  # None when decoupling_pct is None
     avg_pace_s_per_km: float  # of the portion, as avg_hr
     avg_hr: float
     portion: Portion
@@ -133,6 +134,7 @@ def eligible_run(analysis: RunAnalysis) -> EligibleRun:
     return EligibleRun(
         ef=analysis.ef,
         decoupling_pct=analysis.decoupling_pct,
+        decoupling_verdict=analysis.decoupling_verdict,
         avg_pace_s_per_km=pace,
         avg_hr=analysis.avg_hr,
         portion=portion,

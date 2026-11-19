@@ -1,31 +1,36 @@
 """Check a model's answer against its context before it is ever shown.
 
 Two rules: every number of the text appears in the context (rounding as the text gives
-it is accepted), and every run cited as [run:ID] is a run of the context. The model is
-told never to compute; this is where that is enforced.
+it is accepted) or among the numbers its prompt explains, and every run cited as
+[run:ID] is one the context allows. The model is told never to compute; this is where
+that is enforced. The same check serves every place: each one says what it allows.
 """
 
 import re
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 
-from coach.aero.models import CoachAnswer, EfCoachContext
+from pydantic import BaseModel
+
+from coach.aero.models import CoachAnswer
 
 RUN_CITATION = re.compile(r"\[run:(\d+)\]")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")  # no sign: "dropped 3.2 %" for -3.2 is fine
 
-# Numbers the prompt itself explains, accepted without being in the context: 0 (the
-# boundary of the verdict), 4 (the "4-week average"), 5 (the decoupling threshold, %) and
-# 95 (the "95 % range"). A closed list: other numbers of the prompt (its examples) are not.
-PROMPT_NUMBERS = (0.0, 4.0, 5.0, 95.0)
 
-
-def verify_answer(answer: CoachAnswer, context: EfCoachContext) -> list[str]:
+def verify_answer(
+    answer: CoachAnswer,
+    context: BaseModel,
+    run_ids: Collection[int],
+    prompt_numbers: Collection[float],
+) -> list[str]:
     """Problems found in the headline and the answer; an empty list means valid.
 
+    run_ids: the runs the answer may cite. prompt_numbers: the numbers the place's prompt
+    itself explains ("4-week average"), accepted without being in the context; a closed
+    list, so the other numbers of the prompt (its examples) are not.
     Each problem names the offending number or run id; the caller decides what to log.
     """
-    run_ids = {run.id for run in context.eligible_runs} | {run.id for run in context.excluded_runs}
-    known = [*_numbers_in(context.model_dump(mode="json")), *PROMPT_NUMBERS]
+    known = [*_numbers_in(context.model_dump(mode="json")), *prompt_numbers]
     problems: list[str] = []
     for text in (answer.headline, answer.answer):
         for cited in RUN_CITATION.findall(text):

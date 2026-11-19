@@ -10,7 +10,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from coach.analytics.science.ef import Flag, Reason, Reliability
+from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.analytics.science.trends import TrendVerdict
 from coach.analytics.services.progress import HrMaxSource
 
@@ -52,6 +52,7 @@ class CoachEligibleRun(BaseModel):
     labels: list[str]
     ef: float  # 2 decimals
     decoupling_pct: float | None  # 1 decimal; None when the portion has a single lap
+    decoupling_verdict: DecouplingVerdict | None  # None when decoupling_pct is None
     pace: str  # "6:49 /km"
     avg_hr: int
     portion_km: float  # 1 decimal
@@ -97,5 +98,5 @@ class CoachAnswer(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    headline: str = Field(min_length=1)  # one sentence that answers the question
-    answer: str = Field(min_length=1)  # 80 to 150 words of prose, runs cited as [run:ID]
+    headline: str = Field(min_length=1)  # one sentence with the main point
+    answer: str = Field(min_length=1)  # 60 to 120 words of prose, runs cited as [run:ID]

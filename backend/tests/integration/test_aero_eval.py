@@ -22,8 +22,8 @@ from sqlalchemy.orm import Session
 from coach.aero.client import OpenAIChatClient
 from coach.aero.context import build_ef_context
 from coach.aero.models import CoachAnswer, EfCoachContext
-from coach.aero.prompts import PROMPT_VERSION
-from coach.aero.service import progress_ef_messages
+from coach.aero.prompts import PROGRESS_EF_VERSION
+from coach.aero.service import PROGRESS_EF_NUMBERS, progress_ef_messages
 from coach.aero.verify import verify_answer
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services.activities import default_week_period
@@ -61,7 +61,9 @@ def test_the_model_writes_the_texts_of_the_evaluation_set() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     model = settings.aero_model.replace("/", "_")
     path = out_dir / f"{datetime.now():%Y-%m-%d-%H%M}-{model}.md"
-    header = f"# Aero, evaluation set\n\nModel: `{settings.aero_model}`, prompt `{PROMPT_VERSION}`"
+    header = (
+        f"# Aero, evaluation set\n\nModel: `{settings.aero_model}`, prompt `{PROGRESS_EF_VERSION}`"
+    )
     path.write_text("\n\n".join([header, *sections]) + "\n", encoding="utf-8")
     print(f"\nTexts written to {path}")
     assert path.exists()
@@ -83,7 +85,9 @@ def _evaluate(client: OpenAIChatClient, name: str, ctx: EfCoachContext) -> str:
         answer = CoachAnswer.model_validate_json(reply)
     except ValidationError:
         return "\n".join([*lines, "", "**Invalid reply** (not the expected JSON):", "", reply])
-    problems = verify_answer(answer, ctx)
+    # The same runs as get_progress_ef_answer allows: eligible and excluded.
+    run_ids = {run.id for run in ctx.eligible_runs} | {run.id for run in ctx.excluded_runs}
+    problems = verify_answer(answer, ctx, run_ids, PROGRESS_EF_NUMBERS)
     status = "valid" if not problems else f"**rejected**: {', '.join(problems)}"
     return "\n".join(
         [

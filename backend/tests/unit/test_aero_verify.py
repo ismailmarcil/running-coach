@@ -2,7 +2,9 @@
 
 A small context built by hand: every number the tests write is either in it or not, on
 purpose. Rules: numbers of the text come from the context (rounding as written and sign
-aside) or from the closed list of the prompt; cited runs are runs of the context.
+aside) or from the closed list of the prompt; cited runs are among those the caller allows.
+The check knows no place: the run ids and the prompt's numbers are given here, as a
+place of the service would.
 """
 
 from datetime import date
@@ -19,7 +21,7 @@ from coach.aero.models import (
     EfCoachContext,
 )
 from coach.aero.verify import verify_answer
-from coach.analytics.science.ef import Reason, Reliability
+from coach.analytics.science.ef import DecouplingVerdict, Reason, Reliability
 from coach.analytics.science.trends import TrendVerdict
 
 CONTEXT = EfCoachContext(
@@ -42,6 +44,7 @@ CONTEXT = EfCoachContext(
             labels=["long"],
             ef=1.12,
             decoupling_pct=2.7,
+            decoupling_verdict=DecouplingVerdict.STABLE,
             pace="6:49 /km",
             avg_hr=139,
             portion_km=12.3,
@@ -66,8 +69,18 @@ CONTEXT = EfCoachContext(
 )
 
 
-def problems(answer: str, headline: str = "Your efficiency may be rising.") -> list[str]:
-    return verify_answer(CoachAnswer(headline=headline, answer=answer), CONTEXT)
+RUN_IDS = frozenset({19, 23})  # the runs of CONTEXT, eligible and excluded
+PROMPT_NUMBERS = (0.0, 4.0, 95.0)  # those of PROGRESS_EF, as an example
+
+
+def problems(
+    answer: str,
+    headline: str = "Your efficiency may be rising.",
+    run_ids: frozenset[int] = RUN_IDS,
+) -> list[str]:
+    return verify_answer(
+        CoachAnswer(headline=headline, answer=answer), CONTEXT, run_ids, PROMPT_NUMBERS
+    )
 
 
 def test_an_answer_made_of_the_context_is_valid() -> None:
@@ -113,13 +126,18 @@ def test_dates_and_paces_give_their_numbers() -> None:
 
 
 def test_numbers_explained_by_the_prompt_are_accepted_and_no_others() -> None:
-    assert problems("Over the 95 % range, the 4-week average, below 5 % from 0.") == []
-    # 150 is in the prompt too ("80 to 150 words"), but not in the closed list.
-    assert problems("About 150 runs.") == ["unknown number 150"]
+    assert problems("Over the 95 % range, the 4-week average, away from 0.") == []
+    # 120 is in the prompt too ("60 to 120 words"), but not in the closed list.
+    assert problems("About 120 runs.") == ["unknown number 120"]
 
 
 def test_a_cited_run_must_be_in_the_context() -> None:
     assert problems("The run of Oct 14 [run:20] stood out.") == ["unknown run 20"]
+
+
+def test_only_the_runs_the_caller_allows_may_be_cited() -> None:
+    # 23 is a run of the context, but this caller allows 19 only.
+    assert problems("Your race [run:23].", run_ids=frozenset({19})) == ["unknown run 23"]
 
 
 def test_the_id_of_a_citation_is_not_read_as_a_number() -> None:

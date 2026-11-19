@@ -74,6 +74,7 @@ def _to_eligible(run: EfPeriodRun) -> CoachEligibleRun:
         labels=list(run.labels),
         ef=round(values.ef, 2),
         decoupling_pct=_round(values.decoupling_pct, 1),
+        decoupling_verdict=values.decoupling_verdict,
         pace=format_pace(values.avg_pace_s_per_km),
         avg_hr=round(values.avg_hr),
         portion_km=round(values.portion.distance_m / 1000, 1),

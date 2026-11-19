@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from coach.aero.client import FakeChatClient, ModelError
 from coach.aero.context import build_ef_context
 from coach.aero.models import EfCoachContext
-from coach.aero.prompts import BASE, PROGRESS_EF, PROMPT_VERSION
+from coach.aero.prompts import BASE, PROGRESS_EF, PROGRESS_EF_VERSION
 from coach.aero.service import AeroAnswer, AeroStatus, fingerprint, get_progress_ef_answer
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from stored_runs import FROM, TO, add_run, new_engine
@@ -93,10 +93,10 @@ def test_a_new_run_changes_the_fingerprint_and_the_text_is_written_again(
 ) -> None:
     client = FakeChatClient([valid_reply(runs[0]), valid_reply(runs[0])])
     ask(engine, client)
-    before = fingerprint(context(engine), PROMPT_VERSION, client.model)
+    before = fingerprint(context(engine), PROGRESS_EF_VERSION, client.model)
 
     add_run(engine, TO)
-    after = fingerprint(context(engine), PROMPT_VERSION, client.model)
+    after = fingerprint(context(engine), PROGRESS_EF_VERSION, client.model)
     answer = ask(engine, client)
 
     assert after != before

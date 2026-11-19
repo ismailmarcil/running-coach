@@ -1,11 +1,11 @@
 """Prompts of Aero: a common base (BASE) and one prompt per place in the app.
 
 Copied as they are from docs/spec.md (first version, to adjust with the first results).
-Any change to a prompt changes PROMPT_VERSION, which is part of the cache key: the texts
-are then written again.
+Each place has its own version, part of its cache key: any change to a place's prompt
+(or to BASE or a glossary it uses) changes that version, and its texts are written again.
 """
 
-PROMPT_VERSION = "progress-ef-1"
+PROGRESS_EF_VERSION = "progress-ef-2"
 
 BASE = """\
 You are Aero, the coach of a running app. You explain the runner's own data in plain,
@@ -27,30 +27,36 @@ Rules:
 - Dates as "Oct 14". EF with 2 decimals, percentages with 1 decimal, heart rate in bpm,
   pace as given.
 - Reply with JSON only: {"headline": "...", "answer": "..."}.
-  headline: one sentence that answers the question. answer: 80 to 150 words of plain
+  headline: one sentence with the main point. answer: 60 to 120 words of plain
   prose, no lists, no markdown.
 """
 
-PROGRESS_EF = """\
+# What the EF analysis returns, shared by every place that shows it (one block per
+# analysis: a reference for the model, never a plan for the answer).
+GLOSSARY_EF = """\
+- ef (efficiency factor): metres covered per heartbeat on the steady, aerobic part of a
+  run (the "portion"). Higher means more speed for the same heart rate. A single run
+  depends on conditions (heat, terrain, fatigue); compare it with similar runs.
+- decoupling_pct, decoupling_verdict: how much efficiency dropped between the first and
+  second half of the portion. "stable": a good sign of endurance; "drift": heart rate
+  rose for the same pace; "negative": the second half was more efficient.
+- avg_4w, ef_vs_avg_4w: the 4-week average of EF at that date, and how far the run is
+  from it.
+- hr_above_ceiling_bpm: positive when the portion was above the aerobic ceiling, which
+  makes its EF less comparable.
+- flags: hilly, grade_unknown, few_laps, treadmill, hr_max_unknown,
+  above_aerobic_ceiling: reasons the EF is less reliable. reliability: high, medium, low."""
+
+PROGRESS_EF = f"""\
 Question: "Is my aerobic endurance improving?"
 
 What the data means:
-- EF (efficiency factor): metres covered per heartbeat on the steady, aerobic part of a
-  run. Higher means more speed for the same heart rate. One run depends on conditions;
-  only the trend matters.
-- decoupling_pct: how much efficiency dropped between the first and second half of that
-  part. Below 5 % is a good sign of endurance; negative means the second half was more
-  efficient.
 - trend.change_pct: change of EF along the overall trend line over the period, with its
   95 % range (change_ci_low_pct to change_ci_high_pct).
 - trend.verdict: "improving" (the whole range is above 0), "declining" (below 0),
   "unclear" (the range includes 0: the change could still be noise). Your headline must
   match this verdict; never say "improving" when it is "unclear".
-- avg_4w: the 4-week average of EF at that date; ef_vs_avg_4w: how far that run is from it.
-- hr_above_ceiling_bpm: positive when the run was above the runner's aerobic heart-rate
-  ceiling, which makes its EF less comparable.
-- flags: above_aerobic_ceiling, hilly, grade_unknown, few_laps, treadmill,
-  hr_max_unknown: reasons a run's EF is less reliable.
+{GLOSSARY_EF}
 - excluded_runs: runs of the period that are not in the chart, with the reason (for
   example a race). Use them only for context ("four days after your race").
 - filter: the run types the runner selected; [] means all runs. If it is not empty, say
