@@ -13,7 +13,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from coach.aero.client import ChatClient
-from coach.aero.service import AeroAnswer, get_progress_ef_answer
+from coach.aero.service import AeroAnswer, get_activity_answer, get_progress_ef_answer
 from coach.analytics.models import (
     ActivityAnalysis,
     ActivityCard,
@@ -164,6 +164,26 @@ def get_aero_progress_ef(
         labels or (),
         unlabelled,
     )
+    session.commit()  # a new text was stored in the cache (nothing to write otherwise)
+    return answer
+
+
+@router.get("/aero/activity/{activity_id}")
+def get_aero_activity(activity_id: int, request: Request, session: SessionDep) -> AeroAnswer:
+    """Aero's text for the Activity page: the run read against the 8 weeks before it.
+
+    The status is a code ("ok", "disabled", "error"); the text is given only with "ok".
+    May call the model: a few seconds when the text is not cached.
+    """
+    answer = get_activity_answer(
+        session,
+        request.app.state.aero_client,
+        activity_id,
+        DEFAULT_PARAMETERS,
+        datetime.now(UTC),
+    )
+    if answer is None:
+        raise HTTPException(status_code=404, detail="Activity not found")
     session.commit()  # a new text was stored in the cache (nothing to write otherwise)
     return answer
 

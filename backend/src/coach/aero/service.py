@@ -6,8 +6,8 @@ Anything else gives the status "error", never a doubtful text. The caller provid
 Session, the client (None when Aero is not configured) and the current instant, and
 commits the transaction.
 
-Each place (get_progress_ef_answer) builds its context and says what its answer may
-cite; the common core (_answer) does the rest, the same way for every place.
+Each place (get_progress_ef_answer, get_activity_answer) builds its context and says
+what its answer may cite; the common core (_answer) does the rest, the same way for every place.
 """
 
 import hashlib
@@ -21,9 +21,15 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
 from coach.aero.client import ChatClient, Message, ModelError
-from coach.aero.context import build_ef_context
-from coach.aero.models import CoachAnswer, EfCoachContext
-from coach.aero.prompts import BASE, PROGRESS_EF, PROGRESS_EF_VERSION
+from coach.aero.context import build_activity_context, build_ef_context
+from coach.aero.models import ActivityCoachContext, CoachAnswer, EfCoachContext
+from coach.aero.prompts import (
+    ACTIVITY_VERSION,
+    BASE,
+    PROGRESS_EF,
+    PROGRESS_EF_VERSION,
+    activity_prompt,
+)
 from coach.aero.verify import verify_answer
 from coach.analytics.science.parameters import EfParameters
 from coach.db import repositories
@@ -34,6 +40,9 @@ logger = logging.getLogger(__name__)
 # Numbers the PROGRESS_EF prompt explains, accepted without being in the context: 0 (the
 # boundary of the verdict), 4 (the "4-week average") and 95 (the "95 % range").
 PROGRESS_EF_NUMBERS = (0.0, 4.0, 95.0)
+# Numbers the ACTIVITY prompt explains: 4 (the "4-week average") and 8 (the "8 weeks"
+# of history).
+ACTIVITY_NUMBERS = (4.0, 8.0)
 
 
 class AeroStatus(StrEnum):
@@ -89,6 +98,40 @@ def progress_ef_messages(context: EfCoachContext) -> list[Message]:
     Public for the evaluation set, which sends the same messages and keeps every reply.
     """
     return _messages(PROGRESS_EF, context)
+
+
+def get_activity_answer(
+    session: Session,
+    client: ChatClient | None,
+    activity_id: int,
+    params: EfParameters,
+    now: datetime,
+) -> AeroAnswer | None:
+    """Aero's reading of one run, against the 8 weeks before it; None if the id is unknown."""
+    if client is None:
+        return _without_text(AeroStatus.DISABLED)
+    context = build_activity_context(session, activity_id, params)
+    if context is None:
+        return None
+    run_ids = {context.run.id} | {run.id for run in context.history}
+    return _answer(
+        session,
+        client,
+        context,
+        activity_messages(context),
+        ACTIVITY_VERSION,
+        run_ids,
+        ACTIVITY_NUMBERS,
+        now,
+    )
+
+
+def activity_messages(context: ActivityCoachContext) -> list[Message]:
+    """The messages sent to the model for the Activity page, guides chosen by its labels.
+
+    Public for the evaluation set, which sends the same messages and keeps every reply.
+    """
+    return _messages(activity_prompt(context.run.labels), context)
 
 
 def fingerprint(context: BaseModel, prompt_version: str, model: str) -> str:

@@ -454,3 +454,48 @@ def test_aero_with_from_after_to_gives_422(client: TestClient) -> None:
     params = {"from": "2026-12-31", "to": "2026-01-01"}
 
     assert client.get("/api/aero/progress-ef", params=params).status_code == 422
+
+
+# ---- Aero: /api/aero/activity/{id} ----
+
+
+def test_aero_activity_is_disabled_without_a_model_client(client: TestClient) -> None:
+    run_id = card_id(client, "2026-05-25")
+
+    response = client.get(f"/api/aero/activity/{run_id}")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "disabled",
+        "headline": None,
+        "answer": None,
+        "cached": False,
+    }
+
+
+def test_aero_activity_text_is_returned_then_cached(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "coach.db")
+    upgrade_schema(engine)
+    run_id = add_run(engine, FROM)
+    text = {"headline": "A steady run.", "answer": f"Your run [run:{run_id}] held its pace."}
+    fake = FakeChatClient([json.dumps(text)])
+    aero = TestClient(create_app(engine, fake))
+
+    first = aero.get(f"/api/aero/activity/{run_id}")
+    second = aero.get(f"/api/aero/activity/{run_id}")
+
+    assert first.status_code == 200
+    assert first.json() == {"status": "ok", **text, "cached": False}
+    assert second.json() == {"status": "ok", **text, "cached": True}  # committed by the route
+    assert len(fake.calls) == 1
+
+
+def test_aero_activity_of_an_unknown_id_gives_404(tmp_path: Path) -> None:
+    engine = make_engine(tmp_path / "coach.db")
+    upgrade_schema(engine)
+    fake = FakeChatClient([])
+
+    response = TestClient(create_app(engine, fake)).get("/api/aero/activity/99999")
+
+    assert response.status_code == 404
+    assert fake.calls == []
