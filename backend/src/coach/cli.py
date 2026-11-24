@@ -162,6 +162,7 @@ def serve_command(
             settings.aero_base_url,
             settings.aero_api_key.get_secret_value(),
             settings.aero_model,
+            settings.aero_reasoning_effort,
         )
     uvicorn.run(create_app(engine, aero_client), host=host, port=port)
 

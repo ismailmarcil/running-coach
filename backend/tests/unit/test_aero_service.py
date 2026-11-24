@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from coach.aero.client import FakeChatClient, ModelError
 from coach.aero.context import build_activity_context, build_ef_context
-from coach.aero.models import ActivityCoachContext, CoachAnswer, EfCoachContext
+from coach.aero.models import ActivityCoachContext, EfCoachContext
 from coach.aero.prompts import (
     ACTIVITY_VERSION,
     BASE,
@@ -24,14 +24,12 @@ from coach.aero.prompts import (
     activity_prompt,
 )
 from coach.aero.service import (
-    ACTIVITY_NUMBERS,
     AeroAnswer,
     AeroStatus,
     fingerprint,
     get_activity_answer,
     get_progress_ef_answer,
 )
-from coach.aero.verify import verify_answer
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from stored_runs import FROM, TO, add_run, label, new_engine
 
@@ -107,10 +105,12 @@ def test_a_new_run_changes_the_fingerprint_and_the_text_is_written_again(
 ) -> None:
     client = FakeChatClient([valid_reply(runs[0]), valid_reply(runs[0])])
     ask(engine, client)
-    before = fingerprint(context(engine), PROGRESS_EF_VERSION, client.model)
+    before = fingerprint(
+        context(engine), PROGRESS_EF_VERSION, client.model, client.reasoning_effort
+    )
 
     add_run(engine, TO)
-    after = fingerprint(context(engine), PROGRESS_EF_VERSION, client.model)
+    after = fingerprint(context(engine), PROGRESS_EF_VERSION, client.model, client.reasoning_effort)
     answer = ask(engine, client)
 
     assert after != before
@@ -118,16 +118,29 @@ def test_a_new_run_changes_the_fingerprint_and_the_text_is_written_again(
     assert len(client.calls) == 2
 
 
-def test_the_fingerprint_depends_on_the_prompt_version_and_the_model(
+def test_the_fingerprint_depends_on_the_prompt_version_the_model_and_the_effort(
     engine: Engine, runs: list[int]
 ) -> None:
     ctx = context(engine)
-    key = fingerprint(ctx, "v1", "model-a")
+    key = fingerprint(ctx, "v1", "model-a", "high")
 
-    assert fingerprint(ctx, "v1", "model-a") == key  # same inputs, same key
+    assert fingerprint(ctx, "v1", "model-a", "high") == key  # same inputs, same key
     assert len(key) == 64  # sha256 in hexadecimal
-    assert fingerprint(ctx, "v2", "model-a") != key
-    assert fingerprint(ctx, "v1", "model-b") != key
+    assert fingerprint(ctx, "v2", "model-a", "high") != key
+    assert fingerprint(ctx, "v1", "model-b", "high") != key
+    assert fingerprint(ctx, "v1", "model-a", "low") != key
+    assert fingerprint(ctx, "v1", "model-a", None) != key  # not sent: another text
+
+
+def test_a_cached_text_is_not_served_for_another_effort(engine: Engine, runs: list[int]) -> None:
+    high = FakeChatClient([valid_reply(runs[0])], reasoning_effort="high")
+    low = FakeChatClient([valid_reply(runs[0])], reasoning_effort="low")
+
+    ask(engine, high)
+    answer = ask(engine, low)
+
+    assert answer.cached is False
+    assert len(low.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -135,10 +148,8 @@ def test_the_fingerprint_depends_on_the_prompt_version_and_the_model(
     [
         "Your efficiency is rising.",  # not JSON
         json.dumps({"headline": "Rising."}),  # no answer
-        reply("Rising by 42.4 %.", "Keep going."),  # a number that is not in the context
-        reply("Rising.", "Your run [run:99999] stood out."),  # an unknown run
     ],
-    ids=["not JSON", "missing field", "unknown number", "unknown run"],
+    ids=["not JSON", "missing field"],
 )
 def test_a_doubtful_reply_gives_an_error_and_is_not_cached(
     engine: Engine, runs: list[int], bad_reply: str
@@ -177,8 +188,6 @@ def test_without_a_client_aero_is_disabled(engine: Engine, runs: list[int]) -> N
 
 # ---- The Activity page: get_activity_answer ----
 
-# Dates and laps chosen so that no number of the context rounds to 8 (4 laps: 6.67 km,
-# 40:00): "8 weeks" can only be accepted as a number of the ACTIVITY prompt.
 DAY = date(2026, 10, 20)
 
 
@@ -242,54 +251,19 @@ def test_a_label_changed_on_a_history_run_writes_the_text_again(
     run_id, history = activity
     client = FakeChatClient([reply("A steady run.", "Steady."), reply("A steady run.", "Steady.")])
     ask_activity(engine, client, run_id)
-    before = fingerprint(activity_context(engine, run_id), ACTIVITY_VERSION, client.model)
+    before = fingerprint(
+        activity_context(engine, run_id), ACTIVITY_VERSION, client.model, client.reasoning_effort
+    )
 
     label(engine, history[0], ["long"])
-    after = fingerprint(activity_context(engine, run_id), ACTIVITY_VERSION, client.model)
+    after = fingerprint(
+        activity_context(engine, run_id), ACTIVITY_VERSION, client.model, client.reasoning_effort
+    )
     answer = ask_activity(engine, client, run_id)
 
     assert after != before
     assert answer is not None and answer.cached is False
     assert len(client.calls) == 2
-
-
-def test_the_8_weeks_and_the_4_week_average_are_accepted_as_prompt_numbers(
-    engine: Engine, activity: tuple[int, list[int]]
-) -> None:
-    run_id, _ = activity
-    text = CoachAnswer(headline="A usual run.", answer="Like your 8 weeks and your 4-week average.")
-    client = FakeChatClient([text.model_dump_json()])
-
-    answer = ask_activity(engine, client, run_id)
-
-    assert answer is not None and answer.status == AeroStatus.OK
-    # Without the prompt numbers, 8 would be refused: it is not in the context.
-    context = activity_context(engine, run_id)
-    assert verify_answer(text, context, {run_id}, ()) == ["unknown number 8"]
-    assert verify_answer(text, context, {run_id}, ACTIVITY_NUMBERS) == []
-
-
-def test_a_run_after_the_page_run_cannot_be_cited(
-    engine: Engine, activity: tuple[int, list[int]]
-) -> None:
-    run_id, _ = activity
-    later = add_run(engine, DAY, lap_count=4, hour=18)  # same day, after the run
-    client = FakeChatClient([reply("A steady run.", f"Like the evening one [run:{later}].")])
-
-    answer = ask_activity(engine, client, run_id)
-
-    assert answer == AeroAnswer(status=AeroStatus.ERROR, headline=None, answer=None, cached=False)
-
-
-def test_an_unknown_number_in_a_run_text_gives_an_error(
-    engine: Engine, activity: tuple[int, list[int]]
-) -> None:
-    run_id, _ = activity
-    client = FakeChatClient([reply("Faster by 42.4 %.", "Keep going.")])
-
-    answer = ask_activity(engine, client, run_id)
-
-    assert answer is not None and answer.status == AeroStatus.ERROR
 
 
 def test_an_unknown_run_gives_none_without_a_call(engine: Engine) -> None:

@@ -20,6 +20,9 @@ services:
       AERO_BASE_URL: ${AERO_BASE_URL:-https://api.groq.com/openai/v1}
       AERO_API_KEY: ${AERO_API_KEY:-}
       AERO_MODEL: ${AERO_MODEL:-openai/gpt-oss-120b}
+      # "-" and not ":-": an empty value stays empty (parameter not sent), only an
+      # absent one takes the default.
+      AERO_REASONING_EFFORT: ${AERO_REASONING_EFFORT-high}
     # Files written to the mounted folders belong to the user of the machine, not root
     # (Linux; no effect with Docker Desktop on macOS)
     user: "${UID:-1000}:${GID:-1000}"

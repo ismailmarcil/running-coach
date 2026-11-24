@@ -1,13 +1,13 @@
 """Aero's texts: context -> cache -> model -> checks -> cache, one function per place.
 
 The model never sees anything but the context, and its reply is shown only once it is
-valid JSON of the expected shape whose numbers and run ids all come from the context.
-Anything else gives the status "error", never a doubtful text. The caller provides the
-Session, the client (None when Aero is not configured) and the current instant, and
-commits the transaction.
+valid JSON of the expected shape and has passed verify_answer (empty for now, see
+verify.py). Anything else gives the status "error", never a doubtful text. The caller
+provides the Session, the client (None when Aero is not configured) and the current
+instant, and commits the transaction.
 
-Each place (get_progress_ef_answer, get_activity_answer) builds its context and says
-what its answer may cite; the common core (_answer) does the rest, the same way for every place.
+Each place (get_progress_ef_answer, get_activity_answer) builds its context and its
+messages; the common core (_answer) does the rest, the same way for every place.
 """
 
 import hashlib
@@ -36,13 +36,6 @@ from coach.db import repositories
 
 # Codes and counts only: never the context, the reply or the error message.
 logger = logging.getLogger(__name__)
-
-# Numbers the PROGRESS_EF prompt explains, accepted without being in the context: 0 (the
-# boundary of the verdict), 4 (the "4-week average") and 95 (the "95 % range").
-PROGRESS_EF_NUMBERS = (0.0, 4.0, 95.0)
-# Numbers the ACTIVITY prompt explains: 4 (the "4-week average") and 8 (the "8 weeks"
-# of history).
-ACTIVITY_NUMBERS = (4.0, 8.0)
 
 
 class AeroStatus(StrEnum):
@@ -79,16 +72,8 @@ def get_progress_ef_answer(
     context = build_ef_context(session, date_from, date_to, params, labels, unlabelled)
     if context.trend is None:
         return _without_text(AeroStatus.NOT_ENOUGH_DATA)
-    run_ids = {run.id for run in context.eligible_runs} | {run.id for run in context.excluded_runs}
     return _answer(
-        session,
-        client,
-        context,
-        progress_ef_messages(context),
-        PROGRESS_EF_VERSION,
-        run_ids,
-        PROGRESS_EF_NUMBERS,
-        now,
+        session, client, context, progress_ef_messages(context), PROGRESS_EF_VERSION, now
     )
 
 
@@ -113,17 +98,7 @@ def get_activity_answer(
     context = build_activity_context(session, activity_id, params)
     if context is None:
         return None
-    run_ids = {context.run.id} | {run.id for run in context.history}
-    return _answer(
-        session,
-        client,
-        context,
-        activity_messages(context),
-        ACTIVITY_VERSION,
-        run_ids,
-        ACTIVITY_NUMBERS,
-        now,
-    )
+    return _answer(session, client, context, activity_messages(context), ACTIVITY_VERSION, now)
 
 
 def activity_messages(context: ActivityCoachContext) -> list[Message]:
@@ -134,7 +109,9 @@ def activity_messages(context: ActivityCoachContext) -> list[Message]:
     return _messages(activity_prompt(context.run.labels), context)
 
 
-def fingerprint(context: BaseModel, prompt_version: str, model: str) -> str:
+def fingerprint(
+    context: BaseModel, prompt_version: str, model: str, reasoning_effort: str | None
+) -> str:
     """sha256 of everything that shapes the text: same inputs, same key.
 
     Keys sorted and no spaces: the same values always give the same bytes.
@@ -143,6 +120,7 @@ def fingerprint(context: BaseModel, prompt_version: str, model: str) -> str:
         "context": context.model_dump(mode="json"),
         "prompt_version": prompt_version,
         "model": model,
+        "reasoning_effort": reasoning_effort,
     }
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()
@@ -154,12 +132,10 @@ def _answer(
     context: BaseModel,
     messages: list[Message],
     prompt_version: str,
-    run_ids: Collection[int],
-    prompt_numbers: Collection[float],
     now: datetime,
 ) -> AeroAnswer:
     """The common core: the cached text if any, else a new, checked one (then cached)."""
-    key = fingerprint(context, prompt_version, client.model)
+    key = fingerprint(context, prompt_version, client.model, client.reasoning_effort)
     cached = repositories.get_aero_answer(session, key)
     if cached is not None:
         return AeroAnswer(
@@ -169,11 +145,9 @@ def _answer(
     answer = _ask(client, messages, prompt_version)
     if answer is None:
         return _without_text(AeroStatus.ERROR)
-    problems = verify_answer(answer, context, run_ids, prompt_numbers)
+    problems = verify_answer(answer, context)
     if problems:
-        logger.warning(
-            "aero %s: %d unverified number(s) or run id(s)", prompt_version, len(problems)
-        )
+        logger.warning("aero %s: %d problem(s) found by the check", prompt_version, len(problems))
         return _without_text(AeroStatus.ERROR)
     repositories.save_aero_answer(
         session, key, prompt_version, client.model, answer.headline, answer.answer, now

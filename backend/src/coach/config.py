@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     )
     aero_api_key: SecretStr = Field(default=SecretStr(""), validation_alias="AERO_API_KEY")
     aero_model: str = Field(default="openai/gpt-oss-120b", validation_alias="AERO_MODEL")
+    # How hard a reasoning model thinks before answering (low, medium, high). Empty: the
+    # parameter is not sent, for providers or models that refuse it (Ollama for example).
+    aero_reasoning_effort: str = Field(default="high", validation_alias="AERO_REASONING_EFFORT")
 
     @property
     def db_path(self) -> Path:
