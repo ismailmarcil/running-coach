@@ -9,11 +9,12 @@ import {
   PLACING_SPRING,
   anchorFor,
   approachParams,
-  isCardWatched,
   isInMiddleBand,
+  periodFilterKey,
   staysSpoken,
   targetParams,
   targetState,
+  watchedTarget,
 } from "@/domain/aero-states";
 
 const REST: AeroParams = { ...AERO_STATES.rest, vis: 1, dull: 0 };
@@ -80,15 +81,40 @@ describe("approachParams", () => {
   });
 });
 
-describe("isCardWatched", () => {
-  it("with a mouse: only the pointer on the card counts", () => {
-    expect(isCardWatched(true, false, false)).toBe(true);
-    expect(isCardWatched(false, false, true)).toBe(false); // the middle band is for touch
+describe("watchedTarget", () => {
+  // Screen of 1000 px high: the middle band goes from 450 to 550, the middle is at 500.
+  const box = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 400 });
+
+  it("with a mouse: the card under the pointer, whichever it is", () => {
+    const boxes = [box(0, 300), box(320, 700)];
+    expect(watchedTarget(boxes, { x: 100, y: 100 }, false, 1000)).toBe(0);
+    expect(watchedTarget(boxes, { x: 100, y: 500 }, false, 1000)).toBe(1);
   });
 
-  it("by touch: the card in the middle band counts", () => {
-    expect(isCardWatched(false, true, true)).toBe(true);
-    expect(isCardWatched(false, true, false)).toBe(false);
+  it("with a mouse: no card when the pointer is on none, even a card in the middle band", () => {
+    expect(watchedTarget([box(320, 700)], { x: 500, y: 500 }, false, 1000)).toBeNull();
+    expect(watchedTarget([box(320, 700)], null, false, 1000)).toBeNull();
+  });
+
+  it("by touch: the card in the middle band", () => {
+    expect(watchedTarget([box(0, 300), box(400, 600)], null, true, 1000)).toBe(1);
+    expect(watchedTarget([box(0, 300), box(600, 900)], null, true, 1000)).toBeNull();
+  });
+
+  it("by touch, several cards in the band: the one whose centre is closest to the middle", () => {
+    // Centres: 350 (150 px from the middle) and 600 (100 px): the second one.
+    expect(watchedTarget([box(0, 700), box(460, 740)], null, true, 1000)).toBe(1);
+    // Same cards, the other way round: the index follows the card.
+    expect(watchedTarget([box(460, 740), box(0, 700)], null, true, 1000)).toBe(0);
+  });
+
+  it("by touch, the card under the pointer first (a narrow screen with a mouse)", () => {
+    expect(watchedTarget([box(0, 300), box(400, 600)], { x: 100, y: 100 }, true, 1000)).toBe(0);
+  });
+
+  it("skips the cards not found in the page", () => {
+    expect(watchedTarget([null, box(400, 600)], null, true, 1000)).toBe(1);
+    expect(watchedTarget([null], { x: 100, y: 500 }, true, 1000)).toBeNull();
   });
 });
 
@@ -139,10 +165,31 @@ describe("targetState", () => {
 });
 
 describe("staysSpoken", () => {
-  it("lasts while the card is watched, and ends when it is not", () => {
-    expect(staysSpoken(true, true)).toBe(true);
-    expect(staysSpoken(true, false)).toBe(false);
-    expect(staysSpoken(false, true)).toBe(false);
+  it("lasts while the card Aero spoke about is watched, and ends when it is not", () => {
+    expect(staysSpoken("progress-ef", "progress-ef")).toBe("progress-ef");
+    expect(staysSpoken("progress-ef", null)).toBeNull();
+    expect(staysSpoken(null, "progress-ef")).toBeNull();
+  });
+
+  it("is by target: another card watched ends it, the drop may rise towards that one", () => {
+    expect(staysSpoken("activity", "other")).toBeNull();
+  });
+});
+
+describe("periodFilterKey", () => {
+  const period = { from: "2026-09-01", to: "2026-11-23" };
+
+  it("does not depend on the order of the labels", () => {
+    expect(periodFilterKey(period, { labels: ["easy", "long"], unlabelled: true })).toBe(
+      periodFilterKey(period, { labels: ["long", "easy"], unlabelled: true }),
+    );
+  });
+
+  it("changes with the dates, the labels or the unlabelled runs", () => {
+    const key = periodFilterKey(period, { labels: ["easy"], unlabelled: true });
+    expect(periodFilterKey({ ...period, to: "2026-11-24" }, { labels: ["easy"], unlabelled: true })).not.toBe(key);
+    expect(periodFilterKey(period, { labels: ["long"], unlabelled: true })).not.toBe(key);
+    expect(periodFilterKey(period, { labels: ["easy"], unlabelled: false })).not.toBe(key);
   });
 });
 

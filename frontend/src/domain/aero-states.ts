@@ -74,12 +74,47 @@ export function approachParams(current: AeroParams, target: AeroParams, dt: numb
  */
 export type AeroPhase = "idle" | "thinking" | "burst" | "placing" | "morphing" | "open" | "closing";
 
+/** A card's box on the screen, in px (a DOMRect fits). */
+export type ScreenBox = { top: number; bottom: number; left: number; right: number };
+
 /**
- * Is the card "watched" (design.md §9.2)? With a mouse: the pointer is on the card. By
- * touch (no hover, or a narrow screen): the card crosses the middle band of the screen.
+ * Which card is "watched" (design.md §9.2), among the targets of the page: its index in
+ * `boxes`, or null. With a mouse: the card under the pointer. By touch (no hover, or a narrow
+ * screen): among the cards that cross the middle band of the screen, the one whose centre is
+ * closest to the middle of the screen. A null box: a card not found in the page.
  */
-export function isCardWatched(pointerOnCard: boolean, touch: boolean, cardInMiddleBand: boolean): boolean {
-  return pointerOnCard || (touch && cardInMiddleBand);
+export function watchedTarget(
+  boxes: (ScreenBox | null)[],
+  mouse: { x: number; y: number } | null,
+  touch: boolean,
+  viewportHeight: number,
+): number | null {
+  if (mouse !== null) {
+    const under = boxes.findIndex(
+      (box) =>
+        box !== null && mouse.x >= box.left && mouse.x <= box.right && mouse.y >= box.top && mouse.y <= box.bottom,
+    );
+    if (under !== -1) {
+      return under;
+    }
+  }
+  if (!touch) {
+    return null;
+  }
+  const middle = viewportHeight / 2;
+  let closest: number | null = null;
+  let closestDistance = Infinity;
+  for (const [index, box] of boxes.entries()) {
+    if (box === null || !isInMiddleBand(box.top, box.bottom, viewportHeight)) {
+      continue;
+    }
+    const distance = Math.abs((box.top + box.bottom) / 2 - middle);
+    if (distance < closestDistance) {
+      closest = index;
+      closestDistance = distance;
+    }
+  }
+  return closest;
 }
 
 /** The card crosses the band from 45 % to 55 % of the screen's height (tops in screen px). */
@@ -88,12 +123,25 @@ export function isInMiddleBand(cardTop: number, cardBottom: number, viewportHeig
 }
 
 /**
- * The "already spoken" rule: once Aero has spoken, it stays so until the card is no longer
- * watched. Meanwhile the drop does not become attentive again: it would rise right under
- * the pointer, as if asking for attention.
+ * The "already spoken" rule, by target: once Aero has spoken about a card, it stays so until
+ * that card is no longer watched. Meanwhile the drop does not become attentive again for it:
+ * it would rise right under the pointer, as if asking for attention. Another card watched
+ * ends the rule: the drop may rise towards it. Targets by their `data-aero-target`; null: none.
  */
-export function staysSpoken(spoken: boolean, cardWatched: boolean): boolean {
-  return spoken && cardWatched;
+export function staysSpoken(spoken: string | null, watched: string | null): string | null {
+  return spoken !== null && spoken === watched ? spoken : null;
+}
+
+/**
+ * Key of a question that depends on a period and a type filter (the EF card of Progress):
+ * same dates and same labels, same question. The labels are sorted: their order in the URL
+ * does not change the question.
+ */
+export function periodFilterKey(
+  period: { from: string; to: string },
+  filter: { labels: string[]; unlabelled: boolean },
+): string {
+  return [period.from, period.to, [...filter.labels].sort().join(","), filter.unlabelled].join("|");
 }
 
 /**

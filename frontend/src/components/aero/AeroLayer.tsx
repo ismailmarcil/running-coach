@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { askAeroProgressEf } from "@/actions/aero";
 import { AeroBlob, type AeroBlobHandle } from "@/components/aero/AeroBlob";
 import { AeroPanel, type AeroPanelHandle } from "@/components/aero/AeroPanel";
 import { BURST_SECONDS, advancePhase, baseRadius, jitterOffset, type Point } from "@/domain/aero-shape";
@@ -13,19 +12,34 @@ import {
   FLOAT_SPRING,
   anchorFor,
   approachParams,
-  isCardWatched,
-  isInMiddleBand,
   staysSpoken,
   targetParams,
   targetState,
+  watchedTarget,
 } from "@/domain/aero-states";
-import { formatShortDate } from "@/domain/format";
-import type { Period } from "@/domain/period";
 import { type SpringState, stepSpring } from "@/domain/spring";
-import type { TypeFilter } from "@/domain/type-filter";
 import { useAnimationLoop } from "@/hooks/useAnimationLoop";
-import { useLocale, useT } from "@/hooks/useT";
 import type { AeroAnswer } from "@/lib/api/types";
+
+/**
+ * A place of the page where Aero can be asked a question (spec: « Front : Aero sur la page
+ * Activité »). Given by the page (a server component): everything is already translated, and
+ * the action is already bound to its arguments, so the layer knows nothing of any page.
+ */
+export type AeroPlace = {
+  /** Value of the card's `data-aero-target`; in the card, `data-aero-title` marks its title. */
+  target: string;
+  /** The Server Action that asks for Aero's text, bound by the page (`.bind`). */
+  ask: () => Promise<AeroAnswer>;
+  /** What identifies the question: a new key, a new question (the old answer is not shown). */
+  key: string;
+  /** Subtitle of the panel: what Aero analyses. */
+  subject: string;
+  /** Accessible text of the drop, for this place. */
+  label: string;
+  /** Query added to the run links of the answer. */
+  runLinkQuery: string;
+};
 
 /** Opening (design.md §9.5), in ms since the drop started to land or to spread. */
 const PLACED_WITHIN_PX = 10; // close enough to the landing point: it spreads...
@@ -69,7 +83,11 @@ type Motion = {
   phase: AeroPhase;
   phaseSince: number; // when the phase started, in ms (performance.now())
   phaseStepDone: boolean; // the step in the middle of the phase (jump, fold) is done
-  spoken: boolean; // the "already spoken" rule
+  // The target the drop is about: the watched one while idle (the last one watched when none
+  // is), frozen from the click until the panel has folded. Its card gives way to the panel.
+  focus: string | null;
+  asking: string | null; // memory key of the last question asked
+  spoken: string | null; // the "already spoken" rule: the target Aero last spoke about
   burst: number; // progress of the burst of an error, 0 to 1; 1: no burst
   retryAfterClose: boolean; // "Try again": ask again once the panel has folded
   shownStatus: AeroAnswer["status"] | null; // status of the answer in the panel
@@ -79,9 +97,14 @@ type Motion = {
 /** The answer shown when Aero failed, whatever the reason (the Server Action gives the same). */
 const ERROR_ANSWER: AeroAnswer = { status: "error", headline: null, answer: null, cached: false };
 
-/** Key of an answer in the memory: one period and one filter. */
-function answerKey(period: Period, filter: TypeFilter): string {
-  return [period.from, period.to, [...filter.labels].sort().join(","), filter.unlabelled].join("|");
+/** Key of an answer in the memory: the place's key, prefixed by its target, so that two places never mix. */
+function memoryKey(place: AeroPlace): string {
+  return `${place.target}|${place.key}`;
+}
+
+/** The card of a target in the page, by its data attribute; null: not in the page. */
+function findCard(target: string): Element | null {
+  return document.querySelector(`[data-aero-target="${CSS.escape(target)}"]`);
 }
 
 /** The card gives way to the panel with this transition (design.md §9.5). */
@@ -144,35 +167,32 @@ function titlePoint(title: DOMRect, r0: number): Point {
 }
 
 type AeroLayerProps = {
-  /** Period of the page and filter of the EF card: what Aero is asked about. */
-  period: Period;
-  filter: TypeFilter;
-  /** Query of the run links of the answer (period, filter and back=progress). */
-  runLinkQuery: string;
+  /** The places of the page, in the order of the page. One drop and one panel for all of them. */
+  places: AeroPlace[];
 };
 
 /**
  * Aero on the page (design.md §9): owns the one animation loop, decides where the drop goes
  * and in which state, and tells the drop and the panel what to do. The drop rests in its
- * corner, rises next to the title of the EF card when the card is watched, floats with the
- * scroll; on a click it asks for Aero's text (a Server Action), thinks, then spreads into the
- * panel. Nothing is asked on load or on hover (design.md §9.6).
+ * corner, rises next to the title of the watched card (one of the page's places), floats
+ * with the scroll; on a click it asks for that place's text (its Server Action), thinks,
+ * then spreads into the panel. Nothing is asked on load or on hover (design.md §9.6).
  */
-export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
-  const t = useT();
-  const locale = useLocale();
+export function AeroLayer({ places }: AeroLayerProps) {
   const blobRef = useRef<AeroBlobHandle>(null);
   const panelRef = useRef<AeroPanelHandle>(null);
-  // The EF card, found in the page by its data attribute (set by EfCard).
-  const cardRef = useRef<Element | null>(null);
-  // The content of the panel: a React state, it changes rarely (once per click).
+  // The cards, by target, found in the page by their data attribute.
+  const cards = useRef(new Map<string, Element>());
+  // The places of the last render, for the loop (which is created once and would otherwise
+  // keep those of the first render).
+  const placesRef = useRef(places);
+  // The content of the panel and the place the drop is about: React states, they change
+  // rarely (once per click, once per card watched).
   const [result, setResult] = useState<AeroAnswer | null>(null);
-  // Memory of the answers, by period and filter, for as long as the page lives: a second
-  // click opens the panel without a call. A ref: nothing on screen depends on it.
+  const [focus, setFocus] = useState<string | null>(places[0]?.target ?? null);
+  // Memory of the answers, by place and key, for as long as the page lives: a second click
+  // opens the panel without a call. A ref: nothing on screen depends on it.
   const memory = useRef(new Map<string, AeroAnswer>());
-  // The period and the filter of the last render, for the loop (which is created once and
-  // would otherwise keep those of the first render).
-  const asked = useRef({ period, filter, key: answerKey(period, filter) });
   const motion = useRef<Motion>({
     params: { ...AERO_STATES.rest, vis: 1, dull: 0 },
     time: 0,
@@ -191,39 +211,68 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
     phase: "idle",
     phaseSince: 0,
     phaseStepDone: false,
-    spoken: false,
+    focus: places[0]?.target ?? null,
+    asking: null,
+    spoken: null,
     burst: 1,
     retryAfterClose: false,
     shownStatus: null,
     disabled: null,
   });
 
-  // The period or the filter changed (the page was rendered again): what Aero said or was
-  // about to say is about the old ones. Close; the next click asks for the new ones.
-  const key = answerKey(period, filter);
+  /** The card of a target, looked for again if React replaced its element. */
+  const cardOf = useCallback((target: string | null): Element | null => {
+    if (target === null) {
+      return null;
+    }
+    let card = cards.current.get(target) ?? null;
+    if (card === null || !card.isConnected) {
+      card = findCard(target);
+      if (card !== null) {
+        cards.current.set(target, card);
+      }
+    }
+    return card;
+  }, []);
+
+  useEffect(() => {
+    placesRef.current = places;
+  });
+
+  // The key of a place changed (the page was rendered again: another period, another filter,
+  // a label changed): what Aero said or was about to say is about the old question. Close if
+  // it was the place of the panel; the next click asks the new question.
+  const keys = places.map(memoryKey).join("\n");
   useEffect(() => {
     const m = motion.current;
-    asked.current = { period, filter, key };
+    const place = placesRef.current.find((p) => p.target === m.focus);
+    if (place === undefined || m.asking === null || memoryKey(place) === m.asking) {
+      return;
+    }
     if (m.phase === "thinking" || m.phase === "burst") {
       enterPhase(m, "idle"); // the answer on its way will be kept in memory, not shown
       m.burst = 1;
     } else if (m.phase !== "idle") {
       m.request = "close";
     }
-    // key stands for period and filter: same key, same dates and labels.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [keys]);
 
   /**
-   * Ask for Aero's text: from the memory if it is there, otherwise through the Server
-   * Action, while the drop thinks. useCallback: the loop, created once, calls it.
+   * Ask the question of the place the drop is about: from the memory if it is there,
+   * otherwise through its Server Action, while the drop thinks. useCallback: the loop,
+   * created once, calls it.
    */
   const ask = useCallback(() => {
     const m = motion.current;
-    const { period, filter, key } = asked.current;
-    m.spoken = false;
+    const place = placesRef.current.find((p) => p.target === m.focus);
+    if (place === undefined) {
+      return; // no place on the page: nothing to ask
+    }
+    const key = memoryKey(place);
+    m.asking = key;
+    m.spoken = null;
     enterPhase(m, "thinking");
-    // Turned off: the same answer whatever the period. A copy: a new object, so that React
+    // Turned off: the same answer whatever the question. A copy: a new object, so that React
     // sees a change even when the same answer is shown twice in a row.
     const known = m.disabled ?? memory.current.get(key);
     if (known !== undefined) {
@@ -232,7 +281,7 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
     }
     // catch: the Server Action itself never throws, but the call to the Next server can
     // fail (network cut): an error like another, not a drop that thinks forever.
-    const answering = askAeroProgressEf(period, filter).catch(() => ERROR_ANSWER);
+    const answering = place.ask().catch(() => ERROR_ANSWER);
     void answering.then((answer) => {
       if (answer.status === "disabled") {
         m.disabled = answer;
@@ -240,8 +289,8 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
       if (answer.status !== "error") {
         memory.current.set(key, answer); // an error is not kept: the next click asks again
       }
-      // Still waiting for this very answer? (The period may have changed meanwhile.)
-      if (m.phase !== "thinking" || asked.current.key !== key) {
+      // Still waiting for this very answer? (The question may have changed meanwhile.)
+      if (m.phase !== "thinking" || m.asking !== key) {
         return;
       }
       if (answer.status === "error") {
@@ -311,9 +360,9 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
       document.removeEventListener("pointerdown", handlePointerDown, true);
       document.removeEventListener("keydown", handleKeyDown);
       document.documentElement.removeEventListener("mouseleave", handleMouseLeave);
-      yieldRoom(cardRef.current, null, false); // Aero goes away: the card takes its width back
+      yieldRoom(cardOf(m.focus), null, false); // Aero goes away: the card takes its width back
     };
-  }, []);
+  }, [cardOf]);
 
   // The answer has arrived and React has rendered it in the (hidden) panel: measure the
   // panel, choose its place, and send the drop to land there. The loop does the rest.
@@ -323,13 +372,14 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
     if (result === null || (m.phase !== "thinking" && m.phase !== "burst")) {
       return;
     }
-    if (cardRef.current === null || panelRef.current === null) {
+    const card = cardOf(m.focus);
+    if (card === null || panelRef.current === null) {
       enterPhase(m, "idle"); // no card to open next to: back to rest
       return;
     }
-    placePanel(panelRef.current, cardRef.current, false);
+    placePanel(panelRef.current, card, false);
     enterPhase(m, "placing");
-  }, [result]);
+  }, [result, cardOf]);
 
   // useCallback: the same function at every render, so the loop is started once.
   const frame = useCallback((dt: number) => {
@@ -339,28 +389,36 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
     const height = window.innerHeight;
     const r0 = baseRadius(width, height);
 
-    // The card: looked for again if React replaced its element.
-    if (cardRef.current === null || !cardRef.current.isConnected) {
-      cardRef.current = document.querySelector('[data-aero-target="progress-ef"]');
+    // ── Which card is watched (domain/aero-states.ts), among all the places of the page ──
+    const targets = placesRef.current.map((place) => place.target);
+    const boxes = targets.map((target) => cardOf(target)?.getBoundingClientRect() ?? null);
+    const touch = window.matchMedia("(hover: none)").matches || width < 640;
+    const watchedIndex = watchedTarget(boxes, m.mouse, touch, height);
+    const watched = watchedIndex === null ? null : targets[watchedIndex];
+    // At rest, the drop is about the watched card. From the click until the panel has
+    // folded, it stays on its card: another card watched changes nothing.
+    if (m.phase === "idle" && watched !== null && watched !== m.focus) {
+      m.focus = watched;
+      setFocus(watched); // rare: only when another card is watched
     }
-    const card = cardRef.current?.getBoundingClientRect();
-    const title = cardRef.current?.querySelector("[data-aero-title]")?.getBoundingClientRect();
+    const focusCard = cardOf(m.focus);
+    const title = focusCard?.querySelector("[data-aero-title]")?.getBoundingClientRect();
 
     // ── Scenario: what was asked since the last frame, then the steps at fixed delays ──
     /** Drop everything at once: the panel disappears, the drop is free again. */
     const reset = (spoken: boolean) => {
       panel?.hide();
-      yieldRoom(cardRef.current, null);
+      yieldRoom(focusCard, null);
       enterPhase(m, "idle");
-      m.spoken = spoken;
+      m.spoken = spoken ? m.focus : null;
       m.retryAfterClose = false;
       setResult(null);
     };
     const inTransition = m.phase === "placing" || m.phase === "morphing" || m.phase === "closing";
     if (m.resized) {
       m.resized = false;
-      if (m.phase === "open" && cardRef.current !== null && panel !== null) {
-        placePanel(panel, cardRef.current, true); // new place, taken at once
+      if (m.phase === "open" && focusCard !== null && panel !== null) {
+        placePanel(panel, focusCard, true); // new place, taken at once
         panel.settle();
       } else if (inTransition) {
         reset(false);
@@ -409,7 +467,7 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
         m.x = { position: hold.x, velocity: 0 };
         m.y = { position: hold.y, velocity: 0 };
         panel.fold();
-        yieldRoom(cardRef.current, null); // the card takes its width back while the panel folds
+        yieldRoom(focusCard, null); // the card takes its width back while the panel folds
       }
       if (elapsed >= CLOSE_DONE_MS) {
         const retry = m.retryAfterClose;
@@ -421,19 +479,10 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
     }
 
     // ── Situation -> state -> parameters (domain/aero-states.ts) ──
-    const pointerOnCard =
-      card !== undefined &&
-      m.mouse !== null &&
-      m.mouse.x >= card.left &&
-      m.mouse.x <= card.right &&
-      m.mouse.y >= card.top &&
-      m.mouse.y <= card.bottom;
-    const touch = window.matchMedia("(hover: none)").matches || width < 640;
-    const inMiddleBand = card !== undefined && isInMiddleBand(card.top, card.bottom, height);
-    const watched = isCardWatched(pointerOnCard, touch, inMiddleBand);
     m.spoken = staysSpoken(m.spoken, watched);
     const disabled = m.disabled !== null;
-    const state = targetState(m.phase, watched, m.spoken, disabled);
+    // Attentive only for the card the drop is about (the watched one, at rest).
+    const state = targetState(m.phase, watched !== null && watched === m.focus, m.spoken !== null, disabled);
     const target = targetParams(state, m.phase, m.hovered, {
       disabled,
       errorShown: m.phase === "open" && m.shownStatus === "error",
@@ -510,26 +559,19 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
       Math.abs(m.params.size - target.size) < 0.004 &&
       Math.abs(m.params.op - target.op) < 0.004
     );
-  }, [ask]);
+  }, [ask, cardOf]);
   useAnimationLoop(frame);
 
-  // Header of the panel: the card and the period, "Aerobic efficiency (EF) · 12W".
-  const periodText =
-    period.preset === "custom"
-      ? t("aero.period.custom", {
-          from: formatShortDate(period.from, locale),
-          to: formatShortDate(period.to, locale),
-        })
-      : t(`period.preset.${period.preset}`);
-  const subject = t("aero.subject", { card: t("progress.ef.title"), period: periodText });
+  // What the drop and the panel show: those of the place the drop is about.
+  const shown = places.find((place) => place.target === focus);
 
   return (
     <>
       <AeroPanel
         ref={panelRef}
         result={result}
-        subject={subject}
-        runLinkQuery={runLinkQuery}
+        subject={shown?.subject ?? ""}
+        runLinkQuery={shown?.runLinkQuery ?? ""}
         onClose={() => {
           motion.current.request = "close";
         }}
@@ -539,7 +581,7 @@ export function AeroLayer({ period, filter, runLinkQuery }: AeroLayerProps) {
       />
       <AeroBlob
         ref={blobRef}
-        label={t("aero.ask.progressEf")}
+        label={shown?.label ?? ""}
         onClick={() => {
           motion.current.request = "toggle";
         }}

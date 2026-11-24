@@ -1,13 +1,16 @@
-import { AeroLayer } from "@/components/aero/AeroLayer";
+import { askAeroProgressEf } from "@/actions/aero";
+import { AeroLayer, type AeroPlace } from "@/components/aero/AeroLayer";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { PeriodSelector } from "@/components/period/PeriodSelector";
 import { EfCard } from "@/components/progress/EfCard";
 import { QuestionSection } from "@/components/ui/QuestionSection";
 import { DEFAULT_PERIOD_PRESET } from "@/config";
+import { periodFilterKey } from "@/domain/aero-states";
+import { formatShortDate } from "@/domain/format";
 import { resolvePeriod, toSearchParams } from "@/domain/period";
 import { toQueryString, withBack } from "@/domain/query-string";
 import { EF_FILTER_PREFIX, resolveTypeFilter } from "@/domain/type-filter";
-import { getT } from "@/i18n/server";
+import { getLocale, getT } from "@/i18n/server";
 import { getLabels } from "@/services/labels.service";
 import { getEfSeries } from "@/services/progress.service";
 
@@ -24,6 +27,22 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
   const t = getT();
   // A run opened from the chart or from Aero's answer returns here, in the same state.
   const runLinkQuery = withBack(toQueryString(query), "progress");
+
+  // Aero's place on this page: the EF card, asked about its period and its filter.
+  // Subtitle of the panel: "Aerobic efficiency (EF) · 12W".
+  const locale = getLocale();
+  const periodText =
+    period.preset === "custom"
+      ? t("aero.period.custom", { from: formatShortDate(period.from, locale), to: formatShortDate(period.to, locale) })
+      : t(`period.preset.${period.preset}`);
+  const efPlace: AeroPlace = {
+    target: "progress-ef",
+    ask: askAeroProgressEf.bind(null, period, efFilter),
+    key: periodFilterKey(period, efFilter),
+    subject: t("aero.subject", { card: t("progress.ef.title"), period: periodText }),
+    label: t("aero.ask.progressEf"),
+    runLinkQuery,
+  };
 
   return (
     <PageLayout
@@ -49,7 +68,7 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
         />
       </QuestionSection>
       {/* Aero's drop and panel: out of the flow, they take no room in the page. */}
-      <AeroLayer period={period} filter={efFilter} runLinkQuery={runLinkQuery} />
+      <AeroLayer places={[efPlace]} />
     </PageLayout>
   );
 }
