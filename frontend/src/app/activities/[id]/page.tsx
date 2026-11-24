@@ -54,7 +54,12 @@ export default async function ActivityPage({
   return (
     // Direct arrival (no query): the Overview with its default period, as before.
     <PageLayout back={back}>
-      <ActivityCard activity={detail.card} variant="header" />
+      {/* A block of its own for the header: AeroLayer gives the direct parent of its target
+          card the panel's height, so that what follows (the laps chart) moves down instead of
+          going under the panel. Without style: closed, the page is the same. */}
+      <div>
+        <ActivityCard activity={detail.card} variant="header" />
+      </div>
       <RunTypes activityId={id} labels={detail.labels} catalogue={catalogue} />
       <ActivityAnalysisSection laps={detail.laps} analysis={analysis} />
       {/* Aero's drop and panel: out of the flow, they take no room in the page. */}
