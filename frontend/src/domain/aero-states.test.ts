@@ -7,6 +7,7 @@ import {
   FLOAT_SPRING,
   PANEL_SPRING,
   PLACING_SPRING,
+  activityKey,
   anchorFor,
   approachParams,
   isInMiddleBand,
@@ -173,6 +174,19 @@ describe("staysSpoken", () => {
 
   it("is by target: another card watched ends it, the drop may rise towards that one", () => {
     expect(staysSpoken("activity", "other")).toBeNull();
+  });
+});
+
+describe("activityKey", () => {
+  it("does not depend on the order of the labels", () => {
+    expect(activityKey("27", ["easy", "hilly"])).toBe(activityKey("27", ["hilly", "easy"]));
+  });
+
+  it("changes with the run or its labels", () => {
+    const key = activityKey("27", ["easy"]);
+    expect(activityKey("28", ["easy"])).not.toBe(key);
+    expect(activityKey("27", ["easy", "hilly"])).not.toBe(key);
+    expect(activityKey("27", [])).not.toBe(key);
   });
 });
 

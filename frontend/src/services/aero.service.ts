@@ -1,5 +1,5 @@
-// Aero, the coach: its text for the EF card of the Progress page. Server only: called by
-// the Server Action (actions/aero.ts), never by a client component.
+// Aero, the coach: its text for each place (the EF card of Progress, the Activity page).
+// Server only: called by the Server Actions (actions/aero.ts), never by a client component.
 
 import "server-only";
 
@@ -16,4 +16,14 @@ import { toPeriodFilterQuery } from "./period-filter-query";
  */
 export function getAeroProgressEf(period: Period, filter: TypeFilter): Promise<AeroAnswer> {
   return apiGet<AeroAnswer>("/api/aero/progress-ef", toPeriodFilterQuery(period, filter));
+}
+
+/**
+ * Aero's text for one run, read against the 8 weeks before it (GET /api/aero/activity/{id}).
+ * `id` is the URL segment, as text: the API checks it. An unknown run (404) or an id that is
+ * not a number (422) is thrown as an ApiError, like any other failure. The API may call the
+ * language model: a few seconds when the text is not in its cache.
+ */
+export function getAeroActivity(id: string): Promise<AeroAnswer> {
+  return apiGet<AeroAnswer>(`/api/aero/activity/${encodeURIComponent(id)}`);
 }

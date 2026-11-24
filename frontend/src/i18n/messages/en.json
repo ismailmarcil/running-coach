@@ -122,6 +122,7 @@
   "progress.ef.noneEligible.one": "1 run in this period, not steady enough to measure EF.",
   "progress.ef.noneEligible.other": "{count} runs in this period, none steady enough to measure EF.",
   "aero.ask.progressEf": "Ask Aero to analyse Aerobic efficiency",
+  "aero.ask.activity": "Ask Aero to analyse this run",
   "aero.name": "Aero",
   "aero.subject": "{card} · {period}",
   "aero.period.custom": "{from} – {to}",

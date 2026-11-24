@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 
+import { activityTitle } from "@/components/activity/activity-title";
 import { Card } from "@/components/ui/Card";
 import { Stat } from "@/components/ui/Stat";
 import {
@@ -16,7 +17,6 @@ import {
   formatDuration,
   formatHeartRate,
   formatPace,
-  formatShortDate,
 } from "@/domain/format";
 import { getLocale, getT } from "@/i18n/server";
 import type { Activity } from "@/lib/api/types";
@@ -36,15 +36,16 @@ export function ActivityCard({ activity, variant = "list", linkSearch = "" }: Ac
   const locale = getLocale();
   const isHeader = variant === "header";
   const card = (
-    <Card className="px-3.5 py-3">
+    // Header only: data-aero-target and data-aero-title, the anchors of Aero on the Activity
+    // page (the run as a whole is what Aero analyses). The list variant has none.
+    <Card className="px-3.5 py-3" data-aero-target={isHeader ? "activity" : undefined}>
       <div className="text-xs text-secondary">
         {isHeader
           ? formatDateTime(activity.start_time_local, locale)
           : formatDate(activity.start_time_local, locale)}
       </div>
       <h2 className={`mt-0.5 mb-2 font-medium ${isHeader ? "text-lg" : "text-sm"}`}>
-        {activity.name ??
-          t("activity.defaultName", { date: formatShortDate(activity.start_time_local, locale) })}
+        <span data-aero-title={isHeader ? "" : undefined}>{activityTitle(activity, t, locale)}</span>
       </h2>
       {/* sm: from 640 px wide; below, the header keeps the 2 × 2 grid */}
       <div className={`grid grid-cols-2 gap-1.5 ${isHeader ? "sm:grid-cols-4" : ""}`}>

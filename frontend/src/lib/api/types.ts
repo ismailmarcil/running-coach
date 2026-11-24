@@ -60,7 +60,9 @@ export type EfPoint = Schemas["EfPoint"];
 export type TrendLine = Schemas["TrendLine"];
 
 /**
- * Aero's text for the EF card (GET /api/aero/progress-ef): a status code (ok,
- * not_enough_data, disabled, error) and, with "ok" only, a headline and an answer.
+ * Aero's text, the same for every place: the EF card (GET /api/aero/progress-ef) and the
+ * Activity page (GET /api/aero/activity/{id}). A status code (ok, not_enough_data, disabled,
+ * error; the Activity page never gives not_enough_data) and, with "ok" only, a headline and
+ * an answer.
  */
 export type AeroAnswer = Schemas["AeroAnswer"];

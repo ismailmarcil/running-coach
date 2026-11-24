@@ -145,6 +145,14 @@ export function periodFilterKey(
 }
 
 /**
+ * Key of the question about one run (the Activity page): its id and its labels. A label
+ * changed, a new question (the answer depends on the labels); their order does not count.
+ */
+export function activityKey(id: string, labels: readonly string[]): string {
+  return [id, [...labels].sort().join(",")].join("|");
+}
+
+/**
  * The state the drop goes to, from the situation. Turned off (`disabled`), Aero no longer
  * rises when the card is watched: it has nothing to say.
  */

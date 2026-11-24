@@ -8,7 +8,10 @@
 import type { Period } from "@/domain/period";
 import type { TypeFilter } from "@/domain/type-filter";
 import type { AeroAnswer } from "@/lib/api/types";
-import { getAeroProgressEf } from "@/services/aero.service";
+import { getAeroActivity, getAeroProgressEf } from "@/services/aero.service";
+
+/** What every Server Action of Aero gives when anything goes wrong. */
+const ERROR_ANSWER: AeroAnswer = { status: "error", headline: null, answer: null, cached: false };
 
 /**
  * Aero's answer for the EF card. Never throws: whatever goes wrong (API unreachable, an
@@ -19,6 +22,18 @@ export async function askAeroProgressEf(period: Period, filter: TypeFilter): Pro
   try {
     return await getAeroProgressEf(period, filter);
   } catch {
-    return { status: "error", headline: null, answer: null, cached: false };
+    return ERROR_ANSWER;
+  }
+}
+
+/**
+ * Aero's answer for one run (Activity page). Same rule: never throws; an unreachable API, an
+ * HTTP error or an unknown run (404) come back as the status "error".
+ */
+export async function askAeroActivity(id: string): Promise<AeroAnswer> {
+  try {
+    return await getAeroActivity(id);
+  } catch {
+    return ERROR_ANSWER;
   }
 }

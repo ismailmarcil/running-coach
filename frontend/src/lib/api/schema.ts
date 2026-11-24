@@ -153,6 +153,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/aero/activity/{activity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Aero Activity
+         * @description Aero's text for the Activity page: the run read against the 8 weeks before it.
+         *
+         *     The status is a code ("ok", "disabled", "error"); the text is given only with "ok".
+         *     May call the model: a few seconds when the text is not cached.
+         */
+        get: operations["get_aero_activity_api_aero_activity__activity_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/weeks": {
         parameters: {
             query?: never;
@@ -247,7 +270,7 @@ export interface components {
         };
         /**
          * AeroAnswer
-         * @description Response of /api/aero/progress-ef. The status is a code, translated by the front.
+         * @description Response of the /api/aero/ routes. The status is a code, translated by the front.
          */
         AeroAnswer: {
             status: components["schemas"]["AeroStatus"];
@@ -703,6 +726,37 @@ export interface operations {
             };
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AeroAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_aero_activity_api_aero_activity__activity_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                activity_id: number;
+            };
             cookie?: never;
         };
         requestBody?: never;

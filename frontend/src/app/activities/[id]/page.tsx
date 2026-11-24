@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation";
 
+import { askAeroActivity } from "@/actions/aero";
 import { ActivityAnalysisSection } from "@/components/activity/ActivityAnalysisSection";
 import { ActivityCard } from "@/components/activity/ActivityCard";
+import { activityTitle } from "@/components/activity/activity-title";
 import { RunTypes } from "@/components/activity/RunTypes";
+import { AeroLayer, type AeroPlace } from "@/components/aero/AeroLayer";
 import { PageLayout } from "@/components/layout/PageLayout";
-import { resolveBack } from "@/domain/query-string";
+import { activityKey } from "@/domain/aero-states";
+import { resolveBack, toQueryString } from "@/domain/query-string";
+import { getLocale, getT } from "@/i18n/server";
 import { getActivity } from "@/services/activities.service";
 import { getActivityAnalysis } from "@/services/analysis.service";
 import { getLabels } from "@/services/labels.service";
@@ -20,8 +25,9 @@ export default async function ActivityPage({
   searchParams,
 }: PageProps<"/activities/[id]">) {
   const { id } = await params;
+  const query = await searchParams;
   // "← Overview" or "← Progress", to that page in the same state (domain/query-string.ts).
-  const back = resolveBack(await searchParams);
+  const back = resolveBack(query);
   // All requests start at once: the page waits for the slowest one, not for the sum.
   const [detail, analysis, catalogue] = await Promise.all([
     getActivity(id),
@@ -32,12 +38,27 @@ export default async function ActivityPage({
     notFound(); // stops here and renders app/not-found.tsx
   }
 
+  // Aero's place on this page: the whole run, under its header. A run opened from the panel
+  // gets this page's query as it is (back and the period of the page of origin): its "←"
+  // leads to the same page as this one's.
+  const t = getT();
+  const activityPlace: AeroPlace = {
+    target: "activity",
+    ask: askAeroActivity.bind(null, id),
+    key: activityKey(id, detail.labels),
+    subject: activityTitle(detail.card, t, getLocale()),
+    label: t("aero.ask.activity"),
+    runLinkQuery: toQueryString(query),
+  };
+
   return (
     // Direct arrival (no query): the Overview with its default period, as before.
     <PageLayout back={back}>
       <ActivityCard activity={detail.card} variant="header" />
       <RunTypes activityId={id} labels={detail.labels} catalogue={catalogue} />
       <ActivityAnalysisSection laps={detail.laps} analysis={analysis} />
+      {/* Aero's drop and panel: out of the flow, they take no room in the page. */}
+      <AeroLayer places={[activityPlace]} />
     </PageLayout>
   );
 }
