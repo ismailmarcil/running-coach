@@ -5,6 +5,7 @@ SI units: conversions to km or min/km happen only for display, in the front end.
 """
 
 from datetime import date, datetime
+from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
@@ -56,6 +57,21 @@ class ActivityDetail(BaseModel):
     card: ActivityCard
     laps: list[LapSummary]
     labels: list[str]  # codes of the labels set by the user (F10), in display order
+
+
+class NeighbourDirection(StrEnum):
+    """Which neighbour of a run: the one just before (older) or just after (newer)."""
+
+    PREVIOUS = "previous"
+    NEXT = "next"
+
+
+class ActivityNeighbour(BaseModel):
+    """The run just before or after another one, by start time (arrows of the Activity page)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: int  # database id, as in ActivityCard: link to /api/activities/{id}
 
 
 class WeekSummary(BaseModel):

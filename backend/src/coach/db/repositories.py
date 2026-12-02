@@ -158,6 +158,30 @@ def get_activity(session: Session, activity_id: int) -> ActivityRow | None:
     return session.get(ActivityRow, activity_id, options=[selectinload(ActivityRow.laps)])
 
 
+def neighbour_activity_id(
+    session: Session, start_time_utc: datetime, activity_id: int, older: bool
+) -> int | None:
+    """Id of the activity just before (older=True) or just after (older=False) the given
+    one, ordered by (start_time_utc, id); None at either end.
+
+    The id only breaks ties between identical starts: it is the insertion order, not time.
+    """
+    if older:
+        condition = or_(
+            ActivityRow.start_time_utc < start_time_utc,
+            and_(ActivityRow.start_time_utc == start_time_utc, ActivityRow.id < activity_id),
+        )
+        order = (ActivityRow.start_time_utc.desc(), ActivityRow.id.desc())
+    else:
+        condition = or_(
+            ActivityRow.start_time_utc > start_time_utc,
+            and_(ActivityRow.start_time_utc == start_time_utc, ActivityRow.id > activity_id),
+        )
+        order = (ActivityRow.start_time_utc.asc(), ActivityRow.id.asc())
+    query = select(ActivityRow.id).where(condition).order_by(*order).limit(1)
+    return session.scalars(query).first()
+
+
 PROFILE_ID = 1  # user_profile has a single row (one runner)
 
 

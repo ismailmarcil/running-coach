@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 from coach.analytics.models import (
     ActivityCard,
     ActivityDetail,
+    ActivityNeighbour,
     LapSummary,
+    NeighbourDirection,
     WeekList,
     WeekSummary,
 )
@@ -20,6 +22,14 @@ from coach.db import repositories
 from coach.db.tables import ActivityRow, LapRow
 
 DEFAULT_WEEK_COUNT = 12  # /api/weeks without dates: about 3 months
+
+
+class ActivityNotFoundError(LookupError):
+    """An activity id that is not in the database."""
+
+    def __init__(self, activity_id: int) -> None:
+        super().__init__(f"Unknown activity id: {activity_id}")
+        self.activity_id = activity_id
 
 
 def list_activity_cards(
@@ -59,6 +69,23 @@ def get_activity_detail(session: Session, activity_id: int) -> ActivityDetail | 
     return ActivityDetail(
         card=_to_card(row), laps=laps, labels=[label.code for label in label_rows]
     )
+
+
+def get_activity_neighbour(
+    session: Session, activity_id: int, direction: NeighbourDirection
+) -> ActivityNeighbour | None:
+    """The run just before (previous: older) or after (next: newer) a run, among every run
+    in the database, by start time; None at either end.
+
+    Raises ActivityNotFoundError if the id is unknown: None already means "no neighbour".
+    """
+    row = repositories.get_activity(session, activity_id)
+    if row is None:
+        raise ActivityNotFoundError(activity_id)
+    neighbour_id = repositories.neighbour_activity_id(
+        session, row.start_time_utc, row.id, older=direction is NeighbourDirection.PREVIOUS
+    )
+    return None if neighbour_id is None else ActivityNeighbour(id=neighbour_id)
 
 
 def default_week_period(today: date) -> tuple[date, date]:

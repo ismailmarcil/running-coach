@@ -122,6 +122,42 @@ def test_detail_with_a_non_integer_id_gives_422(client: TestClient) -> None:
     assert client.get("/api/activities/abc").status_code == 422
 
 
+def test_neighbour_returns_the_id_of_the_older_run(client: TestClient) -> None:
+    # The 3 fixtures: 31/12/2025, 25/05/2026, 14/10/2026.
+    middle = card_id(client, "2026-05-25")
+    oldest = card_id(client, "2025-12-31")
+
+    response = client.get(f"/api/activities/{middle}/neighbour", params={"direction": "previous"})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": oldest}
+
+
+def test_neighbour_at_an_end_gives_200_and_null(client: TestClient) -> None:
+    newest = card_id(client, "2026-10-14")
+
+    response = client.get(f"/api/activities/{newest}/neighbour", params={"direction": "next"})
+
+    assert response.status_code == 200
+    assert response.json() is None
+
+
+def test_neighbour_of_an_unknown_id_gives_404(client: TestClient) -> None:
+    response = client.get("/api/activities/999/neighbour", params={"direction": "next"})
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Activity not found"}
+
+
+@pytest.mark.parametrize("params", [{"direction": "sideways"}, {}])
+def test_neighbour_with_an_invalid_direction_gives_422(
+    client: TestClient, params: dict[str, str]
+) -> None:
+    some_run = card_id(client, "2026-05-25")
+
+    assert client.get(f"/api/activities/{some_run}/neighbour", params=params).status_code == 422
+
+
 # ---- /api/weeks ----
 
 

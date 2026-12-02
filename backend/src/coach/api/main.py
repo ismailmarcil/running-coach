@@ -19,14 +19,18 @@ from coach.analytics.models import (
     ActivityCard,
     ActivityDetail,
     ActivityLabels,
+    ActivityNeighbour,
     EfSeries,
     Label,
+    NeighbourDirection,
     WeekList,
 )
 from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services.activities import (
+    ActivityNotFoundError,
     default_week_period,
     get_activity_detail,
+    get_activity_neighbour,
     list_activity_cards,
     list_week_summaries,
 )
@@ -87,6 +91,17 @@ def get_activity(activity_id: int, session: SessionDep) -> ActivityDetail:
     if detail is None:
         raise HTTPException(status_code=404, detail="Activity not found")
     return detail
+
+
+@router.get("/activities/{activity_id}/neighbour")
+def get_neighbour(
+    activity_id: int, direction: NeighbourDirection, session: SessionDep
+) -> ActivityNeighbour | None:
+    """The run just before (previous) or after (next) a run, by start time; null at either end."""
+    try:
+        return get_activity_neighbour(session, activity_id, direction)
+    except ActivityNotFoundError as e:
+        raise HTTPException(status_code=404, detail="Activity not found") from e
 
 
 @router.put("/activities/{activity_id}/labels")

@@ -16,9 +16,12 @@ import pytest
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from coach.analytics.models import ActivityNeighbour, NeighbourDirection
 from coach.analytics.services.activities import (
+    ActivityNotFoundError,
     _to_local,
     get_activity_detail,
+    get_activity_neighbour,
     list_activity_cards,
 )
 from coach.analytics.services.labels import set_activity_labels
@@ -224,3 +227,131 @@ def test_cards_are_filtered_by_label_with_or_logic(engine: Engine) -> None:
     assert filtered_ids(engine, ["easy", "race"], False) == sorted([rabat, morocco])
     assert filtered_ids(engine, ["easy"], True) == sorted([rabat, paris])
     assert filtered_ids(engine, [], True) == [paris]
+
+
+# ---- neighbour of a run (step 2: arrows of the Activity page) ----
+
+PREVIOUS = NeighbourDirection.PREVIOUS
+NEXT = NeighbourDirection.NEXT
+
+
+@pytest.fixture
+def empty_engine() -> Engine:
+    """In-memory database built by the migrations, without any run."""
+    engine = make_engine(Path(":memory:"))
+    upgrade_schema(engine)
+    return engine
+
+
+def add_bare_run(engine: Engine, external_id: str, start: datetime) -> int:
+    """A run without laps, only what the neighbour needs: its start. Returns its id.
+
+    The external_id is chosen by the test, so two runs can share the same start.
+    """
+    run = ActivityRow(
+        source="garmin",
+        external_id=external_id,
+        sha256=external_id,
+        device_serial=None,
+        time_created=start,
+        sport="running",
+        sub_sport=None,
+        name=None,
+        start_time_utc=start,
+        start_time_local=start.replace(tzinfo=None),
+        local_date=start.date(),
+        iso_year=start.isocalendar().year,
+        iso_week=start.isocalendar().week,
+        year=start.year,
+        month=start.month,
+        distance_m=5000.0,
+        timer_time_s=1800.0,
+        elapsed_time_s=1800.0,
+        avg_speed_mps=5000.0 / 1800.0,
+        avg_hr=None,
+        max_hr=None,
+        watch_hr_max=None,
+        elevation_gain_m=None,
+        elevation_loss_m=None,
+    )
+    with Session(engine) as session, session.begin():
+        session.add(run)
+        session.flush()  # assigns the id
+        return run.id
+
+
+def neighbour(engine: Engine, activity_id: int, direction: NeighbourDirection) -> int | None:
+    with Session(engine) as session:
+        result = get_activity_neighbour(session, activity_id, direction)
+    return None if result is None else result.id
+
+
+@pytest.fixture
+def three_runs(empty_engine: Engine) -> tuple[Engine, int, int, int]:
+    """Three runs inserted out of time order (middle, newest, oldest): the ids do not
+    follow the starts, so "id +- 1" would give wrong neighbours. Returns
+    (engine, oldest, middle, newest)."""
+    middle = add_bare_run(empty_engine, "middle", datetime(2026, 10, 8, 7, 0, tzinfo=UTC))
+    newest = add_bare_run(empty_engine, "newest", datetime(2026, 10, 15, 7, 0, tzinfo=UTC))
+    oldest = add_bare_run(empty_engine, "oldest", datetime(2026, 10, 1, 7, 0, tzinfo=UTC))
+    return empty_engine, oldest, middle, newest
+
+
+def test_first_run_has_no_previous_and_the_next_one_is_newer(
+    three_runs: tuple[Engine, int, int, int],
+) -> None:
+    engine, oldest, middle, _newest = three_runs
+
+    assert neighbour(engine, oldest, PREVIOUS) is None
+    assert neighbour(engine, oldest, NEXT) == middle
+
+
+def test_middle_run_has_both_neighbours_by_start_time(
+    three_runs: tuple[Engine, int, int, int],
+) -> None:
+    engine, oldest, middle, newest = three_runs
+
+    assert neighbour(engine, middle, PREVIOUS) == oldest
+    assert neighbour(engine, middle, NEXT) == newest
+
+
+def test_last_run_has_no_next_and_the_previous_one_is_older(
+    three_runs: tuple[Engine, int, int, int],
+) -> None:
+    engine, _oldest, middle, newest = three_runs
+
+    assert neighbour(engine, newest, PREVIOUS) == middle
+    assert neighbour(engine, newest, NEXT) is None
+
+
+def test_single_run_has_no_neighbour(empty_engine: Engine) -> None:
+    only = add_bare_run(empty_engine, "only", datetime(2026, 10, 1, 7, 0, tzinfo=UTC))
+
+    assert neighbour(empty_engine, only, PREVIOUS) is None
+    assert neighbour(empty_engine, only, NEXT) is None
+
+
+def test_identical_starts_are_ordered_by_id(empty_engine: Engine) -> None:
+    start = datetime(2026, 10, 1, 7, 0, tzinfo=UTC)
+    before = add_bare_run(empty_engine, "before", start - timedelta(days=1))
+    first = add_bare_run(empty_engine, "first", start)
+    second = add_bare_run(empty_engine, "second", start)
+    after = add_bare_run(empty_engine, "after", start + timedelta(days=1))
+
+    # Order: before, first, second, after; each run is reached once, none is skipped.
+    assert neighbour(empty_engine, first, PREVIOUS) == before
+    assert neighbour(empty_engine, first, NEXT) == second
+    assert neighbour(empty_engine, second, PREVIOUS) == first
+    assert neighbour(empty_engine, second, NEXT) == after
+
+
+def test_neighbour_of_an_unknown_id_raises(empty_engine: Engine) -> None:
+    with Session(empty_engine) as session, pytest.raises(ActivityNotFoundError):
+        get_activity_neighbour(session, 999, NEXT)
+
+
+def test_neighbour_is_returned_as_the_model(three_runs: tuple[Engine, int, int, int]) -> None:
+    engine, oldest, middle, _newest = three_runs
+
+    with Session(engine) as session:
+        assert get_activity_neighbour(session, oldest, NEXT) == ActivityNeighbour(id=middle)
