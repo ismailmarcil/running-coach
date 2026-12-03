@@ -18,6 +18,7 @@ import {
   formatHeartRate,
   formatPace,
 } from "@/domain/format";
+import { activityHref } from "@/domain/query-string";
 import { getLocale, getT } from "@/i18n/server";
 import type { Activity } from "@/lib/api/types";
 
@@ -45,7 +46,9 @@ export function ActivityCard({ activity, variant = "list", linkSearch = "" }: Ac
           : formatDate(activity.start_time_local, locale)}
       </div>
       <h2 className={`mt-0.5 mb-2 font-medium ${isHeader ? "text-lg" : "text-sm"}`}>
-        <span data-aero-title={isHeader ? "" : undefined}>{activityTitle(activity, t, locale)}</span>
+        <span data-aero-title={isHeader ? "" : undefined}>
+          {activityTitle(activity.name, activity.start_time_local, t, locale)}
+        </span>
       </h2>
       {/* sm: from 640 px wide; below, the header keeps the 2 × 2 grid */}
       <div className={`grid grid-cols-2 gap-1.5 ${isHeader ? "sm:grid-cols-4" : ""}`}>
@@ -63,7 +66,7 @@ export function ActivityCard({ activity, variant = "list", linkSearch = "" }: Ac
   return (
     // block: a link is inline by default; as a block it fills its grid cell like the card
     <Link
-      href={`/activities/${activity.id}${linkSearch === "" ? "" : `?${linkSearch}`}`}
+      href={activityHref(activity.id, linkSearch)}
       className="block"
     >
       {card}

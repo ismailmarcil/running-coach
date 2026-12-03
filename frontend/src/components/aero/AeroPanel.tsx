@@ -5,6 +5,7 @@ import { useImperativeHandle, useRef, type Ref } from "react";
 
 import { parseAnswer } from "@/domain/aero-answer";
 import type { Point } from "@/domain/aero-shape";
+import { activityHref } from "@/domain/query-string";
 import { useT } from "@/hooks/useT";
 import type { AeroAnswer } from "@/lib/api/types";
 
@@ -312,7 +313,7 @@ function PanelBody({ result, runLinkQuery, onRetry }: PanelBodyProps) {
             // The date of a run opens it; its "←" link brings back here, in the same state.
             <Link
               key={index}
-              href={`/activities/${segment.runId}?${runLinkQuery}`}
+              href={activityHref(segment.runId, runLinkQuery)}
               className="text-accent underline decoration-[0.5px] underline-offset-[3px]"
             >
               {segment.text}

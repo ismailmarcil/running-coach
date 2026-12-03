@@ -52,7 +52,7 @@ export default async function ActivityPage({
     target: "activity",
     ask: askAeroActivity.bind(null, id),
     key: activityKey(id, detail.labels),
-    subject: activityTitle(detail.card, t, getLocale()),
+    subject: activityTitle(detail.card.name, detail.card.start_time_local, t, getLocale()),
     label: t("aero.ask.activity"),
     runLinkQuery: pageQuery,
   };

@@ -9,6 +9,7 @@
 
 import { useRouter } from "next/navigation";
 
+import { activityTitle } from "@/components/activity/activity-title";
 import { DotSeries, type ActivatePointer } from "@/components/charts/DotSeries";
 import { LineSeries, type Point } from "@/components/charts/LineSeries";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -30,6 +31,7 @@ import {
   formatShortDate,
 } from "@/domain/format";
 import type { Period } from "@/domain/period";
+import { activityHref } from "@/domain/query-string";
 import { useChartHover } from "@/hooks/useChartHover";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { useLocale, useT } from "@/hooks/useT";
@@ -71,7 +73,7 @@ export function EfChart({ points, trendLine, period, showTrend, runLinkQuery }: 
       hover.show(index);
       return;
     }
-    router.push(`/activities/${points[index].activity_id}?${runLinkQuery}`);
+    router.push(activityHref(points[index].activity_id, runLinkQuery));
   }
 
   return (
@@ -247,9 +249,7 @@ function RunTooltip({ point }: { point: EfPoint }) {
   return (
     <div className="min-w-[170px]">
       <div className="font-medium">{formatDate(point.local_date, locale)}</div>
-      <div className="mb-1.5 text-secondary">
-        {point.name ?? t("activity.defaultName", { date: formatShortDate(point.local_date, locale) })}
-      </div>
+      <div className="mb-1.5 text-secondary">{activityTitle(point.name, point.local_date, t, locale)}</div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 text-secondary">
         {rows.map(([label, value]) => (
           <Row key={label} label={label} value={value} />
