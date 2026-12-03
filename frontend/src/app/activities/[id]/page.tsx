@@ -4,13 +4,14 @@ import { askAeroActivity } from "@/actions/aero";
 import { ActivityAnalysisSection } from "@/components/activity/ActivityAnalysisSection";
 import { ActivityCard } from "@/components/activity/ActivityCard";
 import { activityTitle } from "@/components/activity/activity-title";
+import { RunNeighbours } from "@/components/activity/RunNeighbours";
 import { RunTypes } from "@/components/activity/RunTypes";
 import { AeroLayer, type AeroPlace } from "@/components/aero/AeroLayer";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { activityKey } from "@/domain/aero-states";
 import { resolveBack, toQueryString } from "@/domain/query-string";
 import { getLocale, getT } from "@/i18n/server";
-import { getActivity } from "@/services/activities.service";
+import { getActivity, getActivityNeighbour } from "@/services/activities.service";
 import { getActivityAnalysis } from "@/services/analysis.service";
 import { getLabels } from "@/services/labels.service";
 
@@ -28,11 +29,16 @@ export default async function ActivityPage({
   const query = await searchParams;
   // "← Overview" or "← Progress", to that page in the same state (domain/query-string.ts).
   const back = resolveBack(query);
+  // The page's query as it is: kept by the arrows and by the runs Aero links to.
+  const pageQuery = toQueryString(query);
   // All requests start at once: the page waits for the slowest one, not for the sum.
-  const [detail, analysis, catalogue] = await Promise.all([
+  // The two neighbours (arrows above the card) are asked at the same time as the rest.
+  const [detail, analysis, catalogue, previous, next] = await Promise.all([
     getActivity(id),
     getActivityAnalysis(id),
     getLabels(),
+    getActivityNeighbour(id, "previous"),
+    getActivityNeighbour(id, "next"),
   ]);
   if (detail === null || analysis === null) {
     notFound(); // stops here and renders app/not-found.tsx
@@ -48,12 +54,18 @@ export default async function ActivityPage({
     key: activityKey(id, detail.labels),
     subject: activityTitle(detail.card, t, getLocale()),
     label: t("aero.ask.activity"),
-    runLinkQuery: toQueryString(query),
+    runLinkQuery: pageQuery,
   };
 
   return (
     // Direct arrival (no query): the Overview with its default period, as before.
     <PageLayout back={back}>
+      {/* Out of the header block below: Aero's panel does not move the arrows. */}
+      <RunNeighbours
+        previousId={previous?.id ?? null}
+        nextId={next?.id ?? null}
+        query={pageQuery}
+      />
       {/* A block of its own for the header: AeroLayer gives the direct parent of its target
           card the panel's height, so that what follows (the laps chart) moves down instead of
           going under the panel. Without style: closed, the page is the same. */}

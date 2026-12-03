@@ -41,6 +41,15 @@ export function pageHref(page: TopPage, query: string): string {
 }
 
 /**
+ * Link to a run with a query, kept as it is: (27, "period=4W&back=progress")
+ * -> "/activities/27?period=4W&back=progress"; (27, "") -> "/activities/27".
+ */
+export function activityHref(id: number, query: string): string {
+  const path = `/activities/${id}`;
+  return query === "" ? path : `${path}?${query}`;
+}
+
+/**
  * Query of the run links of a page: its own query plus back=<page>, so that the Activity page
  * knows where to return. "period=12W&ef_labels=long" -> "period=12W&ef_labels=long&back=progress".
  * A distinct name: it never collides with the period (period, from, to) or a filter.

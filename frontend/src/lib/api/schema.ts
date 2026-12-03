@@ -46,6 +46,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activities/{activity_id}/neighbour": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Neighbour
+         * @description The run just before (previous) or after (next) a run, by start time; null at either end.
+         */
+        get: operations["get_neighbour_api_activities__activity_id__neighbour_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activities/{activity_id}/labels": {
         parameters: {
             query?: never;
@@ -269,6 +289,14 @@ export interface components {
             labels: string[];
         };
         /**
+         * ActivityNeighbour
+         * @description The run just before or after another one, by start time (arrows of the Activity page).
+         */
+        ActivityNeighbour: {
+            /** Id */
+            id: number;
+        };
+        /**
          * AeroAnswer
          * @description Response of the /api/aero/ routes. The status is a code, translated by the front.
          */
@@ -443,6 +471,12 @@ export interface components {
             end_duration_s: number;
         };
         /**
+         * NeighbourDirection
+         * @description Which neighbour of a run: the one just before (older) or just after (newer).
+         * @enum {string}
+         */
+        NeighbourDirection: "previous" | "next";
+        /**
          * Reason
          * @description Why EF or decoupling was not computed (science.md §3, §4, §6).
          * @enum {string}
@@ -583,6 +617,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_neighbour_api_activities__activity_id__neighbour_get: {
+        parameters: {
+            query: {
+                direction: components["schemas"]["NeighbourDirection"];
+            };
+            header?: never;
+            path: {
+                activity_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityNeighbour"] | null;
                 };
             };
             /** @description Validation Error */

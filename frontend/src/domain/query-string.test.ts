@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { pageHref, resolveBack, toQueryString, withBack } from "@/domain/query-string";
+import {
+  activityHref,
+  pageHref,
+  resolveBack,
+  toQueryString,
+  withBack,
+} from "@/domain/query-string";
 
 describe("toQueryString", () => {
   it("no parameter: empty string", () => {
@@ -27,6 +33,24 @@ describe("pageHref", () => {
     expect(pageHref("progress", "")).toBe("/progress");
     expect(pageHref("overview", "period=4W")).toBe("/?period=4W");
     expect(pageHref("overview", "")).toBe("/");
+  });
+});
+
+describe("activityHref", () => {
+  it("no query: the run's path only", () => {
+    expect(activityHref(27, "")).toBe("/activities/27");
+  });
+
+  it("adds the query as it is", () => {
+    expect(activityHref(27, "period=12W&labels=easy&labels=long")).toBe(
+      "/activities/27?period=12W&labels=easy&labels=long",
+    );
+  });
+
+  it("keeps back=progress: the neighbour's \"←\" returns to the same page", () => {
+    expect(activityHref(27, "period=custom&from=2026-10-01&to=2026-10-31&back=progress")).toBe(
+      "/activities/27?period=custom&from=2026-10-01&to=2026-10-31&back=progress",
+    );
   });
 });
 

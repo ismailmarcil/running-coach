@@ -11,6 +11,12 @@ export type Activity = Schemas["ActivityCard"];
 /** One run with all its laps: { card: Activity, laps: [...] } (GET /api/activities/{id}). */
 export type ActivityDetail = Schemas["ActivityDetail"];
 
+/** The run just before or after another one, by start time: { id } (GET /api/activities/{id}/neighbour). */
+export type ActivityNeighbour = Schemas["ActivityNeighbour"];
+
+/** Which neighbour of a run: "previous" (older) or "next" (newer). */
+export type NeighbourDirection = Schemas["NeighbourDirection"];
+
 /** One lap of a run, with its running totals (backend: LapSummary). */
 export type Lap = Schemas["LapSummary"];
 

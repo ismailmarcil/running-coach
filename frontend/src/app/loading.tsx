@@ -8,7 +8,9 @@ import { getT } from "@/i18n/server";
 export default function Loading() {
   const t = getT();
   return (
-    <PageLayout>
+    // A loading.tsx gets no searchParams: the links have no period while loading (the default
+    // one), then the page replaces them with the ones that keep the URL's period.
+    <PageLayout nav={{ active: "overview", periodQuery: "" }}>
       <StateMessage message={t("state.loading")} />
     </PageLayout>
   );

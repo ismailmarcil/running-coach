@@ -5,7 +5,12 @@ import "server-only";
 import type { Period } from "@/domain/period";
 import type { TypeFilter } from "@/domain/type-filter";
 import { ApiError, apiGet } from "@/lib/api/client";
-import type { Activity, ActivityDetail } from "@/lib/api/types";
+import type {
+  Activity,
+  ActivityDetail,
+  ActivityNeighbour,
+  NeighbourDirection,
+} from "@/lib/api/types";
 
 import { toPeriodFilterQuery } from "./period-filter-query";
 
@@ -25,6 +30,29 @@ export function listActivities(period: Period, filter: TypeFilter): Promise<Acti
 export async function getActivity(id: string): Promise<ActivityDetail | null> {
   try {
     return await apiGet<ActivityDetail>(`/api/activities/${encodeURIComponent(id)}`);
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The run just before ("previous", older) or after ("next", newer) a run, by start time
+ * (GET /api/activities/{id}/neighbour). Null at either end, and also when there is no such
+ * run (404, 422): the page asks for the neighbours at the same time as the run itself, and
+ * shows "not found" from getActivity's null. Any other error is thrown.
+ */
+export async function getActivityNeighbour(
+  id: string,
+  direction: NeighbourDirection,
+): Promise<ActivityNeighbour | null> {
+  try {
+    return await apiGet<ActivityNeighbour | null>(
+      `/api/activities/${encodeURIComponent(id)}/neighbour`,
+      { direction },
+    );
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 422)) {
       return null;

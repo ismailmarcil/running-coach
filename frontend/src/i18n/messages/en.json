@@ -28,6 +28,8 @@
   "activity.pace": "Pace",
   "activity.avgHr": "Avg HR",
   "activity.maxHr": "Max HR",
+  "activity.previousRun": "‹ Previous run",
+  "activity.nextRun": "Next run ›",
   "laps.title": "Laps",
   "laps.tooltip.lap": "Lap {index}",
   "laps.tooltip.span": "{start} → {end}",
