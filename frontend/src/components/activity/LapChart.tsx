@@ -45,7 +45,7 @@ const BAR_RATIO = 0.64;
 /** The analysed portion to show on the chart (F9). */
 export type LapHighlight = {
   portion: AnalysisPortion;
-  /** false when the HR max is unknown: the sentence does not mention the aerobic ceiling. */
+  /** false when the HR max is unknown: the sentence says the aerobic ceiling was not checked. */
   aerobicCeilingChecked: boolean;
   /** false when the decoupling was not computed (not_enough_laps): no "½" line, no halves. */
   showMiddle: boolean;

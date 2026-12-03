@@ -49,7 +49,6 @@ export function AnalysisCards({ analysis, revealed = null, handlersFor }: Analys
           ? null
           : t("analysis.reliability", {
               level: t(`analysis.reliability.${analysis.reliability}`),
-              version: analysis.algorithm_version,
             })
       }
     />
@@ -154,7 +153,7 @@ type ReliabilityDetailProps = {
   reliability: string | null;
 };
 
-/** Reliability flags as chips, then "Reliability: medium · algorithm ef-1". */
+/** Reliability flags as chips, then "Reliability: medium". */
 function ReliabilityDetail({ flags, reliability }: ReliabilityDetailProps) {
   return (
     <>
