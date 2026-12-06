@@ -16,6 +16,7 @@ from coach.db.tables import (
     AeroAnswerRow,
     LabelRow,
     LapRow,
+    RecordRow,
     UserProfileRow,
 )
 from coach.domain.models import ParsedActivity
@@ -58,7 +59,7 @@ def insert_activity(
     elevation_gain_m: float | None = None,
     elevation_loss_m: float | None = None,
 ) -> ActivityRow:
-    """Add an activity and its laps to the session, with its aggregation keys.
+    """Add an activity, its laps and its points to the session, with its aggregation keys.
 
     The elevation is the one corrected by Garmin, read from the summary JSON by the
     caller; None (the default) means unknown, as for a FIT without a summary.
@@ -105,13 +106,26 @@ def insert_activity(
             )
             for lap in activity.laps
         ],
+        records=[
+            RecordRow(
+                record_index=record.index,
+                lap_index=record.lap_index,
+                time_utc=record.time_utc,
+                timer_segment=record.timer_segment,
+                heart_rate=record.heart_rate,
+                speed_mps=record.speed_mps,
+                distance_m=record.distance_m,
+            )
+            for record in activity.records
+        ],
     )
     session.add(row)
     return row
 
 
 def delete_all_activities(session: Session) -> int:
-    """Empty the derived tables (activities, and their laps by cascade) before a rebuild.
+    """Empty the derived tables (activities, and their laps and points by cascade) before a
+    rebuild. One bulk DELETE: the database cascade (ON DELETE CASCADE) removes the rest.
 
     User data (tables linked by source and external_id) is never touched here.
     Returns the number of activities deleted.

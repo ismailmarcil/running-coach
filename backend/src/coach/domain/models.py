@@ -38,8 +38,24 @@ class Lap:
 
 
 @dataclass(frozen=True)
+class Record:
+    """One point of the run, as recorded by the watch (often every few seconds, not 1 Hz).
+
+    Stored as found in the FIT: no cleaning (a 0 bpm stays 0), done later by the analyses.
+    """
+
+    index: int  # 1-based, in time order, among the kept points
+    lap_index: int | None  # lap the point belongs to; None only if the run has no lap
+    time_utc: datetime
+    timer_segment: int  # 1-based: number of timer starts at or before the point
+    heart_rate: int | None
+    speed_mps: float | None
+    distance_m: float | None  # cumulative from the start, as in the FIT
+
+
+@dataclass(frozen=True)
 class ParsedActivity:
-    """One running activity: the watch summary of the whole run, plus its laps."""
+    """One running activity: the watch summary of the whole run, its laps and its points."""
 
     device_serial: int | None  # with time_created: identifies the same run across sources
     time_created: datetime
@@ -56,6 +72,8 @@ class ParsedActivity:
     # Maximum heart rate set in the watch on the day of the run (not the max of this run).
     watch_hr_max: int | None
     laps: tuple[Lap, ...]
+    records: tuple[Record, ...]
+    skipped_records: int  # points not kept (no timestamp): counted, not stored
 
     @property
     def has_hr(self) -> bool:

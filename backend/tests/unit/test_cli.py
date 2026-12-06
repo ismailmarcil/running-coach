@@ -4,6 +4,7 @@ The CLI is a thin layer, so the code it calls (login, resume_session, sync) is r
 by fakes with `monkeypatch`: these tests check only the CLI's own job, with no network.
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,9 @@ import pytest
 from typer.testing import CliRunner
 
 from coach import cli
+from coach.domain.models import ParsedActivity, Record
 from coach.ingestion.sync import SyncReport
+from coach.parsing.fit_parser import parse_fit
 from coach.sources.errors import SourceAuthError
 
 runner = CliRunner()  # runs a command in-process and captures its output and exit code
@@ -157,6 +160,47 @@ def test_inspect_prints_activity_fields_and_laps() -> None:
     assert "4999.09" in result.output
     assert "2026-05-25 22:10:27" in result.output  # local start time (Morocco, UTC+1)
     assert "Laps (5)" in result.output
+
+
+def test_inspect_prints_point_counts_never_the_points() -> None:
+    """Spec (step 3a): counts of points, segments and skipped points; no list of points."""
+    result = runner.invoke(cli.app, ["inspect", str(FIXTURES_DIR / "24725700236.fit")])
+
+    assert result.exit_code == 0
+    lines = [" ".join(line.split()) for line in result.output.splitlines()]  # spaces squeezed
+    assert "Records (1756)" in lines
+    assert "timer segments 7" in lines
+    assert "no heart_rate 0" in lines
+    assert "skipped_records 0" in lines
+    assert "Record(" not in result.output
+    assert len(lines) < 60  # summary + 17 laps + counts, not 1756 points
+
+
+def test_inspect_counts_the_missing_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No fixture has a missing value: the parser is wrapped to return such points."""
+    fit_file = FIXTURES_DIR / "23012624490.fit"
+    real = parse_fit(fit_file.read_bytes())
+    start = real.start_time_utc
+    points = (
+        Record(1, 1, start, 1, heart_rate=None, speed_mps=3.0, distance_m=None),
+        Record(2, 1, start, 2, heart_rate=None, speed_mps=None, distance_m=10.0),
+        Record(3, 1, start, 2, heart_rate=150, speed_mps=3.0, distance_m=20.0),
+    )
+
+    def parse_fit_with_gaps(data: bytes) -> ParsedActivity:
+        return replace(real, records=points, skipped_records=4)
+
+    monkeypatch.setattr(cli, "parse_fit", parse_fit_with_gaps)
+
+    result = runner.invoke(cli.app, ["inspect", str(fit_file)])
+
+    lines = [" ".join(line.split()) for line in result.output.splitlines()]
+    assert "Records (3)" in lines
+    assert "timer segments 2" in lines
+    assert "no heart_rate 2" in lines
+    assert "no speed_mps 1" in lines
+    assert "no distance_m 1" in lines
+    assert "skipped_records 4" in lines
 
 
 def test_inspect_invalid_file_exits_with_1(tmp_path: Path) -> None:

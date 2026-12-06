@@ -57,6 +57,8 @@ def add_run(
         max_hr=170,
         watch_hr_max=None,
         laps=(),
+        records=(),
+        skipped_records=0,
     )
     with Session(engine) as session, session.begin():
         repositories.insert_activity(session, "garmin", external_id, external_id, None, activity)

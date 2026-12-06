@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from coach.domain.models import Record
 from coach.parsing.errors import FitParseError, NotRunningError
 from coach.parsing.fit_parser import FIT_EPOCH, _build_activity, parse_fit
 
@@ -26,6 +27,11 @@ GARMIN_CONNECT_VALUES = {
     "23012624490": (4999.09, 1933.26, 174, 5, datetime(2026, 5, 25, 22, 10, 27)),  # Morocco, UTC+1
     "24725700236": (16004.48, 6536.12, 157, 17, datetime(2026, 10, 14, 18, 59, 31)),  # Paris
 }
+
+
+# Number of record messages in each file and of timer starts (counted with the FIT SDK).
+RECORD_COUNTS = {"21405677361": 413, "23012624490": 376, "24725700236": 1756}
+TIMER_STARTS = {"21405677361": 2, "23012624490": 1, "24725700236": 7}
 
 
 def read_fixture(activity_id: str) -> bytes:
@@ -74,6 +80,60 @@ def test_run_on_december_31_belongs_to_week_1_of_next_iso_year() -> None:
     activity = parse_fit(read_fixture("21405677361"))  # 31/12/2025, 18:59 local
 
     assert (activity.iso_year, activity.iso_week) == (2026, 1)
+
+
+@pytest.mark.parametrize("activity_id", GARMIN_CONNECT_VALUES)
+def test_fixture_keeps_every_point_in_order(activity_id: str) -> None:
+    """Every point has a timestamp: all kept, numbered from 1, in time order, aware UTC."""
+    activity = parse_fit(read_fixture(activity_id))
+    records = activity.records
+
+    assert len(records) == RECORD_COUNTS[activity_id]
+    assert activity.skipped_records == 0
+    assert [r.index for r in records] == list(range(1, len(records) + 1))
+    assert [r.time_utc for r in records] == sorted(r.time_utc for r in records)
+    assert all(r.time_utc.utcoffset() == timedelta(0) for r in records)
+    assert {r.timer_segment for r in records} == set(range(1, TIMER_STARTS[activity_id] + 1))
+    assert {r.lap_index for r in records} == {lap.index for lap in activity.laps}
+
+
+@pytest.mark.parametrize("activity_id", GARMIN_CONNECT_VALUES)
+def test_fixture_points_match_the_laps(activity_id: str) -> None:
+    """Spec criterion: for laps of at least 500 m, the points give the lap values back.
+
+    HR: mean weighted by the duration of each point (time since the previous point of the
+    same segment), within 1.5 bpm. Distance: cumulative distance at the last point of the
+    lap minus at the last point of the previous lap, within 1.5 %.
+    """
+    activity = parse_fit(read_fixture(activity_id))
+    weighted_hr = _weighted_hr_by_lap(activity.records)
+
+    previous_distance = 0.0
+    for lap in activity.laps:
+        last_point = [r for r in activity.records if r.lap_index == lap.index][-1]
+        assert last_point.distance_m is not None
+        if lap.distance_m >= 500:
+            assert lap.avg_hr is not None
+            assert weighted_hr[lap.index] == pytest.approx(lap.avg_hr, abs=1.5)
+            distance = last_point.distance_m - previous_distance
+            assert distance == pytest.approx(lap.distance_m, rel=0.015)
+        previous_distance = last_point.distance_m
+
+
+def _weighted_hr_by_lap(records: tuple[Record, ...]) -> dict[int, float]:
+    """Time-weighted mean HR of each lap; the first point of a segment has no duration."""
+    weighted_sums: dict[int, float] = {}
+    durations: dict[int, float] = {}
+    for previous, point in zip(records, records[1:], strict=False):
+        if point.timer_segment != previous.timer_segment:
+            continue
+        assert point.lap_index is not None and point.heart_rate is not None
+        duration = (point.time_utc - previous.time_utc).total_seconds()
+        weighted_sums[point.lap_index] = weighted_sums.get(point.lap_index, 0.0) + (
+            duration * point.heart_rate
+        )
+        durations[point.lap_index] = durations.get(point.lap_index, 0.0) + duration
+    return {lap: weighted_sums[lap] / durations[lap] for lap in weighted_sums}
 
 
 def test_bytes_that_are_not_a_fit_raise_fit_parse_error() -> None:
@@ -230,3 +290,156 @@ def test_no_session_time_in_zone_gives_no_watch_hr_max() -> None:
     messages["time_in_zone_mesgs"] = messages["time_in_zone_mesgs"][:1]  # lap message only
 
     assert _build_activity(messages).watch_hr_max is None
+
+
+# ---- points (records), on fake messages ----
+
+
+def at(minutes: float) -> datetime:
+    """Instant `minutes` after START."""
+    return START + timedelta(minutes=minutes)
+
+
+def fake_record(time: datetime | None, **overrides: Any) -> dict[str, Any]:
+    record = {
+        "timestamp": time,
+        "heart_rate": 150,
+        "enhanced_speed": 3.3,
+        "speed": 3.3,
+        "distance": 100.0,
+    }
+    # A field the SDK finds invalid is absent from the dict, never None: drop the None ones.
+    return {key: value for key, value in {**record, **overrides}.items() if value is not None}
+
+
+def timer_event(time: datetime, event_type: str) -> dict[str, Any]:
+    return {"timestamp": time, "event": "timer", "event_type": event_type}
+
+
+def build_records(
+    records: list[dict[str, Any]],
+    lap_starts: list[datetime] | None = None,
+    events: list[dict[str, Any]] | None = None,
+) -> tuple[Record, ...]:
+    """Records of a fake run with these points, laps (default: one at START) and events."""
+    messages = fake_messages()
+    messages["record_mesgs"] = records
+    messages["lap_mesgs"] = [fake_lap(start) for start in (lap_starts or [START])]
+    messages["event_mesgs"] = events or []
+    return _build_activity(messages).records
+
+
+def test_point_at_a_lap_boundary_goes_to_the_lap_that_ends() -> None:
+    records = build_records([fake_record(at(5)), fake_record(at(5.1))], lap_starts=[START, at(5)])
+
+    assert [r.lap_index for r in records] == [1, 2]
+
+
+def test_point_before_the_first_lap_goes_to_lap_1() -> None:
+    records = build_records([fake_record(at(-0.5)), fake_record(START)])
+
+    assert [r.lap_index for r in records] == [1, 1]
+
+
+def test_run_without_lap_gives_points_without_lap() -> None:
+    messages = fake_messages()
+    messages["lap_mesgs"] = []
+    messages["record_mesgs"] = [fake_record(at(1))]
+
+    assert _build_activity(messages).records[0].lap_index is None
+
+
+def test_a_pause_starts_a_new_timer_segment() -> None:
+    """The stop does not change the number; the next start does, from its own instant on."""
+    events = [timer_event(START, "start"), timer_event(at(10), "stop_all")]
+    events.append(timer_event(at(12), "start"))
+    records = build_records(
+        [fake_record(at(5)), fake_record(at(10)), fake_record(at(12)), fake_record(at(15))],
+        events=events,
+    )
+
+    assert [r.timer_segment for r in records] == [1, 1, 2, 2]
+
+
+def test_point_outside_the_timer_is_kept_with_the_last_start() -> None:
+    """Between a stop and the next start (never observed): kept, in the segment before."""
+    events = [timer_event(START, "start"), timer_event(at(10), "stop_all")]
+    events.append(timer_event(at(12), "start"))
+    records = build_records([fake_record(at(11))], events=events)
+
+    assert len(records) == 1
+    assert records[0].timer_segment == 1
+
+
+def test_point_before_the_first_start_is_in_segment_1() -> None:
+    records = build_records([fake_record(at(-0.1))], events=[timer_event(START, "start")])
+
+    assert records[0].timer_segment == 1
+
+
+def test_without_timer_event_every_point_is_in_segment_1() -> None:
+    records = build_records([fake_record(at(1)), fake_record(at(20))])
+
+    assert [r.timer_segment for r in records] == [1, 1]
+
+
+def test_point_fields_are_read_as_found() -> None:
+    """enhanced_speed is preferred; a 0 bpm stays 0: cleaning belongs to the analyses."""
+    records = build_records([fake_record(at(1), heart_rate=0, enhanced_speed=3.5, speed=3.4)])
+
+    assert records[0] == Record(
+        index=1,
+        lap_index=1,
+        time_utc=at(1),
+        timer_segment=1,
+        heart_rate=0,
+        speed_mps=3.5,
+        distance_m=100.0,
+    )
+
+
+def test_speed_is_used_when_enhanced_speed_is_missing() -> None:
+    records = build_records([fake_record(at(1), enhanced_speed=None, speed=3.4)])
+
+    assert records[0].speed_mps == 3.4
+
+
+def test_missing_point_fields_give_none() -> None:
+    record = fake_record(at(1), heart_rate=None, enhanced_speed=None, speed=None, distance=None)
+
+    point = build_records([record])[0]
+
+    assert (point.heart_rate, point.speed_mps, point.distance_m) == (None, None, None)
+
+
+def test_point_without_timestamp_is_skipped_and_counted() -> None:
+    """The file is not rejected; the kept points are numbered without gap."""
+    messages = fake_messages()
+    messages["record_mesgs"] = [fake_record(at(1)), fake_record(None), fake_record(at(2))]
+
+    activity = _build_activity(messages)
+
+    assert [r.index for r in activity.records] == [1, 2]
+    assert [r.time_utc for r in activity.records] == [at(1), at(2)]
+    assert activity.skipped_records == 1
+
+
+def test_points_are_sorted_by_time_before_numbering() -> None:
+    """Two points at the same instant are both kept, in file order."""
+    records = build_records(
+        [
+            fake_record(at(2), heart_rate=152),
+            fake_record(at(1), heart_rate=150),
+            fake_record(at(2), heart_rate=151),
+        ]
+    )
+
+    assert [r.index for r in records] == [1, 2, 3]
+    assert [r.heart_rate for r in records] == [150, 152, 151]
+
+
+def test_run_without_any_point_is_accepted() -> None:
+    activity = _build_activity(fake_messages())
+
+    assert activity.records == ()
+    assert activity.skipped_records == 0

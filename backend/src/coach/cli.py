@@ -179,9 +179,10 @@ def inspect_command(
         raise typer.Exit(code=1) from e
 
     # Every field of the dataclass, so a field added to the domain shows up here too.
+    # Laps and points have their own sections below.
     typer.echo("ParsedActivity")
     for field in fields(activity):
-        if field.name != "laps":
+        if field.name not in ("laps", "records"):
             typer.echo(f"  {field.name:<18} {getattr(activity, field.name)}")
     for name in ("has_hr", "local_date", "iso_year", "iso_week"):
         typer.echo(f"  {name:<18} {getattr(activity, name)}  (computed)")
@@ -196,3 +197,11 @@ def inspect_command(
     for line in [names, *rows]:
         cells = [text.ljust(width) for text, width in zip(line, widths, strict=True)]
         typer.echo("  " + "  ".join(cells))
+
+    # Counts only, never the points themselves: thousands of lines of health data.
+    records = activity.records
+    typer.echo(f"\nRecords ({len(records)})")
+    typer.echo(f"  {'timer segments':<18} {len({record.timer_segment for record in records})}")
+    for name in ("heart_rate", "speed_mps", "distance_m"):
+        missing = sum(1 for record in records if getattr(record, name) is None)
+        typer.echo(f"  {'no ' + name:<18} {missing}")

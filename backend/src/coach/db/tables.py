@@ -1,6 +1,6 @@
 """SQLite tables (SQLAlchemy ORM): the shape of what `coach process` stores.
 
-The activities and laps tables are a derived view of data/raw/: rebuilt at any time.
+The activities, laps and records tables are a derived view of data/raw/: rebuilt at any time.
 user_profile and activity_annotations hold user data, labels the label catalogue,
 aero_answers the texts of the coach: they survive a rebuild.
 Each class is a table, each attribute a column, each instance a row.
@@ -80,6 +80,10 @@ class ActivityRow(Base):
     laps: Mapped[list["LapRow"]] = relationship(
         back_populates="activity", cascade="all, delete-orphan", order_by="LapRow.lap_index"
     )
+    # Written with the activity; never loaded unless an analysis asks for them.
+    records: Mapped[list["RecordRow"]] = relationship(
+        cascade="all, delete-orphan", order_by="RecordRow.record_index"
+    )
 
 
 class LapRow(Base):
@@ -102,6 +106,27 @@ class LapRow(Base):
     trigger: Mapped[str | None]
 
     activity: Mapped[ActivityRow] = relationship(back_populates="laps")
+
+
+class RecordRow(Base):
+    """One point of an activity, as found in the FIT: no cleaning (done by the analyses).
+
+    No id of its own: a point is identified by its activity and its rank. Deleted with its
+    activity by the database itself (ON DELETE CASCADE), as a rebuild deletes in bulk.
+    """
+
+    __tablename__ = "records"
+
+    activity_id: Mapped[int] = mapped_column(
+        ForeignKey("activities.id", ondelete="CASCADE"), primary_key=True
+    )
+    record_index: Mapped[int] = mapped_column(primary_key=True)  # 1-based, in time order
+    lap_index: Mapped[int | None]  # rank of the lap in the activity, not a foreign key
+    time_utc: Mapped[datetime] = mapped_column(UTCDateTime)
+    timer_segment: Mapped[int]  # 1-based: number of timer starts at or before the point
+    heart_rate: Mapped[int | None]
+    speed_mps: Mapped[float | None]
+    distance_m: Mapped[float | None]  # cumulative from the start
 
 
 class UserProfileRow(Base):

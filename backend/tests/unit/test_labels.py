@@ -43,6 +43,8 @@ def add_run(engine: Engine, external_id: str) -> int:
         max_hr=170,
         watch_hr_max=None,
         laps=(),
+        records=(),
+        skipped_records=0,
     )
     with Session(engine) as session, session.begin():
         row = repositories.insert_activity(

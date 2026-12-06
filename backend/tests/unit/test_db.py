@@ -17,8 +17,15 @@ from sqlalchemy.orm import Session
 
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
-from coach.db.tables import ActivityAnnotationRow, ActivityRow, Base, LapRow, UserProfileRow
-from coach.domain.models import Lap, ParsedActivity
+from coach.db.tables import (
+    ActivityAnnotationRow,
+    ActivityRow,
+    Base,
+    LapRow,
+    RecordRow,
+    UserProfileRow,
+)
+from coach.domain.models import Lap, ParsedActivity, Record
 
 START_UTC = datetime(2026, 10, 18, 22, 30, tzinfo=UTC)  # Sunday 22:30 UTC = Monday 00:30 Paris
 
@@ -35,7 +42,10 @@ def make_activity(
     start_time_local: datetime = datetime(2026, 10, 19, 0, 30),
     device_serial: int | None = 123,
 ) -> ParsedActivity:
-    """ParsedActivity with two laps; only the fields under test vary."""
+    """ParsedActivity with two laps and two points; only the fields under test vary.
+
+    The second point has no measure at all (stored as NULL), in a second timer segment.
+    """
     laps = tuple(
         Lap(
             index=i,
@@ -50,6 +60,26 @@ def make_activity(
             trigger="distance",
         )
         for i in (1, 2)
+    )
+    records = (
+        Record(
+            index=1,
+            lap_index=1,
+            time_utc=START_UTC,
+            timer_segment=1,
+            heart_rate=150,
+            speed_mps=3.3,
+            distance_m=0.0,
+        ),
+        Record(
+            index=2,
+            lap_index=2,
+            time_utc=START_UTC + timedelta(minutes=7),
+            timer_segment=2,
+            heart_rate=None,
+            speed_mps=None,
+            distance_m=None,
+        ),
     )
     return ParsedActivity(
         device_serial=device_serial,
@@ -66,6 +96,8 @@ def make_activity(
         max_hr=160,
         watch_hr_max=190,
         laps=laps,
+        records=records,
+        skipped_records=0,
     )
 
 
@@ -111,7 +143,7 @@ def test_naive_datetime_is_refused_in_a_utc_column(engine: Engine) -> None:
 # ---- constraints ----
 
 
-def test_deleting_an_activity_deletes_its_laps(engine: Engine) -> None:
+def test_deleting_an_activity_deletes_its_laps_and_points(engine: Engine) -> None:
     """ON DELETE CASCADE, which works only because make_engine turns foreign keys on."""
     insert(engine, make_activity())
 
@@ -120,6 +152,7 @@ def test_deleting_an_activity_deletes_its_laps(engine: Engine) -> None:
 
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(LapRow)) == 0
+        assert session.scalar(select(func.count()).select_from(RecordRow)) == 0
 
 
 def test_lap_of_an_unknown_activity_is_refused(engine: Engine) -> None:
@@ -135,6 +168,14 @@ def test_lap_of_an_unknown_activity_is_refused(engine: Engine) -> None:
                     timer_time_s=1.0,
                     elapsed_time_s=1.0,
                 )
+            )
+
+
+def test_point_of_an_unknown_activity_is_refused(engine: Engine) -> None:
+    with pytest.raises(IntegrityError):
+        with Session(engine) as session, session.begin():
+            session.add(
+                RecordRow(activity_id=999, record_index=1, time_utc=START_UTC, timer_segment=1)
             )
 
 
@@ -204,6 +245,29 @@ def test_laps_are_stored_with_their_activity_in_order(engine: Engine) -> None:
         assert row.name == "Run"
 
 
+def test_points_are_stored_with_their_activity_as_found(engine: Engine) -> None:
+    """Every field read back unchanged: instants aware in UTC, missing measures as None."""
+    activity = make_activity()
+    insert(engine, activity)
+
+    with Session(engine) as session:
+        rows = session.scalars(select(ActivityRow)).one().records
+        stored = tuple(
+            Record(
+                index=row.record_index,
+                lap_index=row.lap_index,
+                time_utc=row.time_utc,
+                timer_segment=row.timer_segment,
+                heart_rate=row.heart_rate,
+                speed_mps=row.speed_mps,
+                distance_m=row.distance_m,
+            )
+            for row in rows
+        )
+        assert stored == activity.records
+        assert rows[0].time_utc.tzinfo is UTC
+
+
 def test_elevation_and_watch_hr_max_are_stored(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         repositories.insert_activity(
@@ -232,7 +296,8 @@ def test_an_unknown_elevation_stays_none(engine: Engine) -> None:
         assert (row.elevation_gain_m, row.elevation_loss_m) == (None, None)
 
 
-def test_delete_all_activities_empties_activities_and_laps(engine: Engine) -> None:
+def test_delete_all_activities_empties_activities_laps_and_points(engine: Engine) -> None:
+    """One bulk DELETE: the laps and points go through the database cascade."""
     insert(engine, make_activity(), external_id="1", sha256="a")
     insert(engine, make_activity(device_serial=456), external_id="2", sha256="b")
 
@@ -243,6 +308,7 @@ def test_delete_all_activities_empties_activities_and_laps(engine: Engine) -> No
     with Session(engine) as session:
         assert session.scalar(select(func.count()).select_from(ActivityRow)) == 0
         assert session.scalar(select(func.count()).select_from(LapRow)) == 0
+        assert session.scalar(select(func.count()).select_from(RecordRow)) == 0
 
 
 # ---- migrations ----

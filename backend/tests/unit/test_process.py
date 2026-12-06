@@ -1,7 +1,7 @@
 """Unit tests for the process step (raw zone -> parser -> database).
 
 The raw zone is built in `tmp_path` from the real fixtures; the database is in memory.
-These tests cover the acceptance criteria of the spec (F3).
+These tests cover the acceptance criteria of the spec (F3, and step 3a for the points).
 """
 
 import json
@@ -10,12 +10,12 @@ from datetime import UTC
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from coach.db import repositories
 from coach.db.engine import make_engine, upgrade_schema
-from coach.db.tables import ActivityRow, Base, LapRow
+from coach.db.tables import ActivityRow, Base, LapRow, RecordRow
 from coach.ingestion import process as process_module
 from coach.ingestion.process import corrected_elevation, process
 from coach.parsing.errors import NotRunningError
@@ -23,6 +23,8 @@ from coach.storage.raw_store import RawStore
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 FIXTURE_LAPS = {"21405677361": 9, "23012624490": 5, "24725700236": 17}
+# Record messages in each FIT; all have a timestamp, so none is skipped.
+FIXTURE_RECORDS = {"21405677361": 413, "23012624490": 376, "24725700236": 1756}
 
 
 def new_engine() -> Engine:
@@ -48,7 +50,8 @@ def raw_root(tmp_path: Path) -> Path:
 
 
 def stored_content(engine: Engine) -> list[tuple]:
-    """Activities and their laps as plain values (ids excluded: they may change)."""
+    """Activities, their laps and their points as plain values (ids excluded: they may
+    change)."""
     with Session(engine) as session:
         rows = session.scalars(select(ActivityRow).order_by(ActivityRow.external_id))
         return [
@@ -61,6 +64,18 @@ def stored_content(engine: Engine) -> list[tuple]:
                 row.elevation_gain_m,
                 row.elevation_loss_m,
                 [(lap.lap_index, lap.distance_m) for lap in row.laps],
+                [
+                    (
+                        record.record_index,
+                        record.lap_index,
+                        record.time_utc,
+                        record.timer_segment,
+                        record.heart_rate,
+                        record.speed_mps,
+                        record.distance_m,
+                    )
+                    for record in row.records
+                ],
             )
             for row in rows
         ]
@@ -82,7 +97,7 @@ def count(engine: Engine, table: type) -> int:
         return session.scalar(select(func.count()).select_from(table))
 
 
-def test_process_stores_every_fixture_with_its_laps(raw_root: Path) -> None:
+def test_process_stores_every_fixture_with_its_laps_and_points(raw_root: Path) -> None:
     engine = new_engine()
 
     report = process(RawStore(raw_root), engine)
@@ -94,6 +109,7 @@ def test_process_stores_every_fixture_with_its_laps(raw_root: Path) -> None:
     assert report.failed == ()
     assert count(engine, ActivityRow) == 3
     assert count(engine, LapRow) == sum(FIXTURE_LAPS.values())
+    assert count(engine, RecordRow) == sum(FIXTURE_RECORDS.values())
 
 
 def test_second_process_inserts_nothing(raw_root: Path) -> None:
@@ -120,7 +136,7 @@ def test_rebuilding_the_database_gives_the_same_content(raw_root: Path) -> None:
 
 
 def test_rebuild_in_place_gives_the_same_content(raw_root: Path) -> None:
-    """Spec (F9): `coach process --rebuild` gives back the same activities and laps."""
+    """Spec (F9): `coach process --rebuild` gives back the same activities, laps, points."""
     engine = new_engine()
     process(RawStore(raw_root), engine)
     before = stored_content(engine)
@@ -132,6 +148,26 @@ def test_rebuild_in_place_gives_the_same_content(raw_root: Path) -> None:
     assert report.already_present == 0
     assert stored_content(engine) == before
     assert count(engine, LapRow) == sum(FIXTURE_LAPS.values())  # no lap left over
+    assert count(engine, RecordRow) == sum(FIXTURE_RECORDS.values())  # no point left over
+
+
+def test_rebuild_fills_the_points_of_runs_stored_before_migration_0007(raw_root: Path) -> None:
+    """Spec (step 3a): after the rebuild, every run has as many points as its FIT minus
+    the skipped ones (none in the fixtures)."""
+    engine = new_engine()
+    process(RawStore(raw_root), engine)
+    with Session(engine) as session, session.begin():  # state right after migration 0007
+        session.execute(delete(RecordRow))
+
+    process(RawStore(raw_root), engine, rebuild=True)
+
+    with Session(engine) as session:
+        query = (
+            select(ActivityRow.external_id, func.count(RecordRow.record_index))
+            .join(RecordRow, RecordRow.activity_id == ActivityRow.id)
+            .group_by(ActivityRow.external_id)
+        )
+        assert dict(session.execute(query).all()) == FIXTURE_RECORDS
 
 
 def test_rebuild_fills_the_fields_added_after_the_runs_were_stored(raw_root: Path) -> None:
@@ -236,7 +272,7 @@ def test_not_a_run_is_reported_and_others_are_processed(
     assert report.failed == (("garmin/24725700236", "Not a run: sport=cycling"),)
 
 
-def test_error_during_insert_leaves_neither_the_activity_nor_its_laps(
+def test_error_during_insert_leaves_neither_the_activity_nor_its_laps_nor_its_points(
     raw_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Spec: one transaction per activity. The rows are really sent to SQLite (flush),
@@ -245,7 +281,7 @@ def test_error_during_insert_leaves_neither_the_activity_nor_its_laps(
 
     def insert_then_crash(session: Session, *args, **kwargs):
         real_insert(session, *args, **kwargs)
-        session.flush()  # the activity and its laps are now written in the transaction
+        session.flush()  # the activity, laps and points are now written in the transaction
         raise RuntimeError("crash before commit")
 
     monkeypatch.setattr(repositories, "insert_activity", insert_then_crash)
@@ -256,6 +292,7 @@ def test_error_during_insert_leaves_neither_the_activity_nor_its_laps(
 
     assert count(engine, ActivityRow) == 0
     assert count(engine, LapRow) == 0
+    assert count(engine, RecordRow) == 0
 
 
 def test_name_comes_from_the_garmin_json_when_present(raw_root: Path) -> None:

@@ -32,6 +32,8 @@ def make_activity(
         max_hr=None if avg_hr is None else 170,
         watch_hr_max=None,
         laps=(),
+        records=(),
+        skipped_records=0,
     )
 
 
