@@ -1,5 +1,5 @@
-"""Unit tests for the speed by heart-rate band, from points to slices (science.md §14,
-steps 1 and 2), on synthetic points. Expected values are computed by hand."""
+"""Unit tests for the speed by heart-rate band, from points to stretches (science.md §14,
+steps 1 to 4), on synthetic points. Expected values are computed by hand."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -9,9 +9,14 @@ import pytest
 from coach.analytics.science.common.parameters import SpeedByHrBandParameters
 from coach.analytics.science.speed_by_hr_band.stretches import (
     Point,
+    Slice,
+    is_stable,
+    kept_stretches,
     mean_hr_bpm,
     piece_slices,
+    piece_stretches,
     run_slices,
+    run_stretches,
     slice_speed_mps,
     split_into_pieces,
     warmup_end_utc,
@@ -184,3 +189,66 @@ def test_run_slices_returns_one_list_per_piece() -> None:
     pieces = run_slices(records, PARAMS)
 
     assert [len(p) for p in pieces] == [2, 3]
+
+
+# --- Stretches -------------------------------------------------------------------------
+
+
+def slice_at(start_s: float, speed_mps: float, duration_s: float = 60.0) -> Slice:
+    return Slice(at(start_s), duration_s, speed_mps * duration_s, 150.0)
+
+
+def speeds(slices: list[Slice]) -> list[float]:
+    return [s.distance_m / s.duration_s for s in slices]
+
+
+def test_a_constant_pace_gives_one_stretch_without_its_first_slice() -> None:
+    # Slices start at 600, 660, ..., 1140 s (10 slices): one stretch, the first removed.
+    [stretch] = run_stretches(steady(0, 1200), PARAMS)
+
+    assert [s.start_utc for s in stretch] == [at(t) for t in range(660, 1141, 60)]
+
+
+def test_a_slice_more_than_5_percent_away_starts_a_new_stretch() -> None:
+    slices = [slice_at(0, 2.5), slice_at(60, 2.5), slice_at(120, 2.7)]  # 2.7: +8 %
+
+    assert [speeds(s) for s in piece_stretches(slices, PARAMS)] == [[2.5, 2.5], [2.7]]
+
+
+def test_a_slice_exactly_5_percent_away_stays_in_the_stretch() -> None:
+    assert is_stable(2.625, 2.5, PARAMS)  # +5 % exactly
+    assert not is_stable(2.63, 2.5, PARAMS)
+
+
+def test_the_range_is_around_the_running_mean_not_the_previous_slice() -> None:
+    # 2.6 is 4 % above 2.5: kept, mean 2.55. 2.7 is 3.8 % above the previous slice but
+    # 5.9 % above the mean: a new stretch.
+    slices = [slice_at(0, 2.5), slice_at(60, 2.6), slice_at(120, 2.7)]
+
+    assert [len(s) for s in piece_stretches(slices, PARAMS)] == [2, 1]
+
+
+def test_the_running_mean_is_weighted_by_duration() -> None:
+    # 2.5 m/s for 60 s, then 2.6 m/s for 240 s (4 % above: kept). Weighted mean:
+    # (150 + 624) / 300 = 2.58; simple mean: 2.55. 2.69 is 4.3 % above 2.58 (kept),
+    # but would be 5.5 % above 2.55.
+    slices = [slice_at(0, 2.5), slice_at(60, 2.6, duration_s=240), slice_at(300, 2.69)]
+
+    assert [len(s) for s in piece_stretches(slices, PARAMS)] == [3]
+
+
+def test_a_stretch_of_3_min_59_is_dropped_and_one_of_4_min_is_kept() -> None:
+    short = [slice_at(i * 59.75, 2.5, duration_s=59.75) for i in range(4)]  # 239 s
+    exact = [slice_at(i * 60, 2.5) for i in range(4)]  # 240 s
+
+    kept = kept_stretches([short, exact], PARAMS)
+
+    assert kept == [exact[1:]]
+
+
+def test_a_stretch_never_crosses_a_cut() -> None:
+    # Same pace on both sides of a change of timer segment: two stretches. First piece:
+    # slices 600-900 s (5, 300 s); second piece: 904-1144 s (4, 240 s).
+    records = steady(0, 900) + steady(904, 1200, segment=2)
+
+    assert [len(s) for s in run_stretches(records, PARAMS)] == [4, 3]

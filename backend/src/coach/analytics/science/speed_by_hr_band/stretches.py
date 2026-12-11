@@ -1,7 +1,7 @@
-"""Speed by heart-rate band, from the points of one run to its slices (science.md §14,
-steps 1 and 2). Pure: no database, no configuration.
+"""Speed by heart-rate band, from the points of one run to its stretches (science.md §14,
+steps 1 to 4). Pure: no database, no configuration.
 
-Each calculation (speed of a slice, heart rate of a slice) is its own function, so that
+Each calculation (speed and heart rate of a slice, stability) is its own function, so that
 it can be replaced without touching the rest.
 """
 
@@ -136,3 +136,49 @@ def run_slices(records: Sequence[Record], params: SpeedByHrBandParameters) -> li
         if slices:
             result.append(slices)
     return result
+
+
+def stretch_speed_mps(slices: Sequence[Slice]) -> float:
+    """Mean speed of the slices of a stretch, weighted by duration (total distance over
+    total time)."""
+    return slice_speed_mps(sum(s.distance_m for s in slices), sum(s.duration_s for s in slices))
+
+
+def is_stable(speed_mps: float, stretch_mps: float, params: SpeedByHrBandParameters) -> bool:
+    """A slice stays in the stretch if its speed is within max_speed_deviation of the
+    stretch's mean speed, the bound included (§14, step 3)."""
+    return abs(speed_mps - stretch_mps) <= params.max_speed_deviation * stretch_mps
+
+
+def piece_stretches(slices: Sequence[Slice], params: SpeedByHrBandParameters) -> list[list[Slice]]:
+    """All the stretches of one piece, of any duration: the first slice outside the
+    stretch's range starts a new one (§14, step 3)."""
+    stretches: list[list[Slice]] = []
+    for s in slices:
+        speed = slice_speed_mps(s.distance_m, s.duration_s)
+        if stretches and is_stable(speed, stretch_speed_mps(stretches[-1]), params):
+            stretches[-1].append(s)
+        else:
+            stretches.append([s])
+    return stretches
+
+
+def kept_stretches(
+    stretches: Sequence[Sequence[Slice]], params: SpeedByHrBandParameters
+) -> list[list[Slice]]:
+    """Stretches lasting at least min_stretch_s (first slice included), without their
+    first slices (§14, steps 3 and 4)."""
+    return [
+        list(stretch[params.slices_removed_at_stretch_start :])
+        for stretch in stretches
+        if sum(s.duration_s for s in stretch) >= params.min_stretch_s
+    ]
+
+
+def run_stretches(records: Sequence[Record], params: SpeedByHrBandParameters) -> list[list[Slice]]:
+    """The kept stretches of one run, first slice removed (science.md §14, steps 1 to 4)."""
+    return [
+        stretch
+        for piece in run_slices(records, params)
+        for stretch in kept_stretches(piece_stretches(piece, params), params)
+    ]
