@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from coach.analytics.science.pace import pace_s_per_km
-from coach.analytics.science.parameters import EfParameters
+from coach.analytics.science.common.pace import pace_s_per_km
+from coach.analytics.science.common.parameters import EfParameters
 from coach.domain.models import LabelFamily, Lap
 
 TREADMILL = "treadmill"  # both a FIT sub_sport and a context label (science.md §8)

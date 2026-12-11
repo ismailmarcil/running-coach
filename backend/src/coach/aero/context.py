@@ -26,7 +26,7 @@ from coach.aero.models import (
     EfCoachContext,
 )
 from coach.analytics.models import ActivityAnalysis, ActivityCard, LapSummary
-from coach.analytics.science.parameters import EfParameters
+from coach.analytics.science.common.parameters import EfParameters
 from coach.analytics.services.activities import get_activity_detail, list_activity_cards
 from coach.analytics.services.analysis import get_activity_analysis
 from coach.analytics.services.progress import (

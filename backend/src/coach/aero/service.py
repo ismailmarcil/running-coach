@@ -31,7 +31,7 @@ from coach.aero.prompts import (
     activity_prompt,
 )
 from coach.aero.verify import verify_answer
-from coach.analytics.science.parameters import EfParameters
+from coach.analytics.science.common.parameters import EfParameters
 from coach.db import repositories
 
 # Codes and counts only: never the context, the reply or the error message.

@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Version 0.10 — 2026-11-15. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs).
+> Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
 
 Running platforms show advanced metrics (VO2max, race predictor, training status) without saying how they are computed. This project does the opposite: **every number has a written definition** — its formula, the data it uses, when it is valid, its limits and its sources. The code follows this document exactly; an analysis is implemented only once it is defined here.
 
@@ -16,6 +16,7 @@ All analyses are computed from the original files kept on disk (the FIT file of 
 |---|---|---|
 | FIT `lap` | start, timer time, distance, average speed, average heart rate | One segment per lap |
 | FIT `session` | `sub_sport` | Treadmill detection |
+| FIT `record` | time, heart rate, cumulative distance, timer segment | Speed by heart-rate band (§14) |
 | FIT `time_in_zone` | `max_heart_rate` (HRmax set in the watch on the day of the run) | Aerobic ceiling, when the user entered no HRmax |
 | Garmin summary | elevation gain and loss, **only when corrected by Garmin** | Grade of the run (§7) |
 | User | HRmax; labels of each run | Aerobic ceiling; eligibility |
@@ -120,7 +121,7 @@ One point per eligible run (date, EF), each with its reliability. Both lines use
 
 ## 10. Parameters
 
-All thresholds live in one place in the code (`analytics/science/parameters.py`), passed as an argument, versioned with the algorithm — not user settings.
+All thresholds live in one place in the code (`analytics/science/common/parameters.py`, one class per metric), passed as an argument, versioned with the algorithm — not user settings.
 
 | Parameter | Value | Status |
 |---|---|---|
@@ -136,18 +137,19 @@ All thresholds live in one place in the code (`analytics/science/parameters.py`)
 | Trend line | at least 5 runs over 14 days | To calibrate |
 | Confidence of the trend verdict | 95 % | Convention (Sen 1968) |
 
-Changing a value changes the algorithm version, except while a version is in calibration.
+Changing a value changes the algorithm version, except while a version is in calibration. The parameters of the speed by heart-rate band are in §14.
 
 ## 11. Planned
 
 - **Point granularity** (`ef-2`): one-second segments from the FIT points, steadiness checked inside laps, exact warm-up removal, grade per stretch from smoothed altitude.
 - **Grade-adjusted pace** (Minetti et al., 2002), once the grade per stretch is reliable.
-- **Speed by heart-rate band**: the distribution of speed in each heart-rate range over a period (to be defined here before it is implemented).
+- **Speed by heart-rate band**, next steps (§14 defines the profile): uncertainty and comparison of two periods, then a speed-heart-rate curve with an index per run.
 
 ## 12. Versions
 
 | Version | Date | Changes |
 |---|---|---|
+| `speed-by-hr-band-1` (calibration) | 2026-12-11 | First version: profile of speed by heart-rate band over a period (§14) |
 | `ef-1` (calibration) | 2026-11-15 | Confidence interval of the trend and verdict (`improving`, `declining`, `unclear`) |
 | `ef-1` (calibration) | 2026-11-14 | Warm-up removed; grade from Garmin's corrected elevation; flag `above_aerobic_ceiling` |
 | `ef-1` (calibration) | 2026-11-13 | Trends: 4-week average, Theil–Sen line and change |
@@ -165,3 +167,55 @@ Every result carries the version that produced it.
 - Theil H. (1950), *A rank-invariant method of linear and polynomial regression analysis*, Proc. Koninklijke Nederlandse Akademie van Wetenschappen 53.
 - Sen P. K. (1968), *Estimates of the regression coefficient based on Kendall's tau*, Journal of the American Statistical Association 63(324), 1379–1389 — trend line and confidence interval of its slope.
 - Minetti A. E. et al. (2002), *Energy cost of walking and running at extreme uphill and downhill slopes*, Journal of Applied Physiology 93(3).
+- Vesterinen V. et al. (2017), *A submaximal running test with post-exercise cardiac autonomic and neuromuscular function in monitoring endurance training adaptation*, Journal of Strength and Conditioning Research, doi:10.1519/JSC.0000000000001458 — stages at 70, 80 and 90 % of HRmax; the speed at 90 % is the most sensitive to training adaptation (§14).
+- Schimpchen J. et al., *Minimally invasive ways to monitor changes in cardiocirculatory fitness in running-based sports: a systematic review*, International Journal of Sports Medicine 44(2), 95–107, doi:10.1055/a-1925-7468 — heart rate at a standardised submaximal speed follows changes in aerobic fitness in most studies, more clearly at higher intensity (§14).
+
+## 14. Speed by heart-rate band
+
+> Algorithm `speed-by-hr-band-1` (point granularity, **in calibration**: its thresholds may still be adjusted on real runs).
+
+The question: **at a given heart rate, how fast does the runner run?** The answer is a profile over a period chosen by the user (`from`, `to`: local dates, both included). It describes where the runner stands; it does not say whether the runner is progressing (see "Not in this version").
+
+**Vocabulary.** A *slice* is 60 s of a run, classed by its own mean heart rate. A *stretch* is a continuous, steady sequence of slices lasting at least 4 minutes. A *band* is a range of 5 points of % of HRmax.
+
+**Data.** The points of the FIT files (`record`: time, heart rate, cumulative distance, timer segment), not the laps. The watch records a point only when speed or heart rate changes enough (Smart recording): the median gap between points is 4 s and the largest observed gap is 13 s. A point is an instantaneous reading, not an average over the gap.
+
+**Definition.**
+
+0. **Runs and HRmax.** All runs of the period, except those removed by the selection of runs: this analysis excludes none; the only filter is the one the user sets (labels), the same as for EF. HRmax is the value entered by the user, otherwise the most recent HRmax set in the watch, and it is applied to **all** the runs of the computation. HRmax unknown: no computation (status `hr_max_unknown`). (EF keeps its own rule, one HRmax per run.)
+1. **Cuts.** Each run's points are cut at every change of timer segment and at every gap of more than 30 s between two points: nothing is interpolated across a cut. Points without heart rate or distance are ignored.
+2. **Slices.** In each piece, slices follow one another, each ending at the first point at least 60 s after its start. The speed of a slice is its distance (difference of the cumulative distance) divided by its duration; the recorded speed field is not used. Its heart rate is the mean over its duration, with linear interpolation between consecutive points (trapezoid). Slices starting within the first **10 minutes of timer time** are left out (warm-up, as in §4).
+3. **Stretches.** Consecutive slices of the same piece form a stretch as long as the speed of each one is within **5 %** of the mean speed of the slices already in the stretch. The first slice outside starts a new stretch. A stretch is kept if it lasts **at least 4 minutes** (its first minute included).
+4. **First minute removed.** The first slice of every kept stretch is left out: the heart rate has not caught up with the effort yet.
+5. **Bands.** Each remaining slice goes into the band of its own heart rate, *p* = 100 × HR / HRmax: band = ⌊*p* / 5⌋ × 5, from 50 to 100 %. A band contains its lower bound, not its upper bound (55 % exactly is in 55–60 %), except the last one: 100 % exactly is in 95–100 %. Two open bands complete them: below 50 % and above 100 % (possible when the HRmax entered is too low). They are computed like the others; whether to show them is the client's choice. A slice is classed by its own heart rate: a stretch can span several bands, and no filter removes slices whose heart rate drifts.
+6. **Per band**, over the *segments* (the slices of one stretch that fall in the band; each has the id of its run, its mean heart rate in % of HRmax, its speed and its duration):
+   - **mean speed**, weighted by duration (equal to total distance / total time);
+   - **first and third quartiles** of the speeds of the segments, weighted by duration;
+   - number of runs, minutes of data, and the segments themselves.
+7. **Display rule.** The mean and the quartiles are given only for a band with **at least 6 runs**. Below that the band is listed with its number of runs and minutes only.
+
+Speeds are in m/s inside the analysis; showing a pace (min/km) is the job of the client.
+
+**Statuses of a result.** `ok`; `hr_max_unknown` (no computation); `no_steady_stretch` (no run, or no stretch, in the period). A band with fewer than 6 runs is `not_enough_runs`.
+
+| Parameter | Value | Status |
+|---|---|---|
+| Slice | 60 s | To calibrate (30 s gives fewer stretches; the band medians are almost the same) |
+| Warm-up removed | 10 min of timer time | Sourced (§4) |
+| Cut at a gap above | 30 s | To calibrate (largest observed gap: 13 s) |
+| Stability of a slice | within 5 % of the mean speed of the stretch | To calibrate (depends on the slice size) |
+| Minimum stretch | 4 min (first minute included) | To calibrate |
+| Removed at the start of a stretch | 1 slice (about 60 s) | To calibrate |
+| Band width | 5 points of % of HRmax, from 50 to 100 %, plus an open band below 50 % and one above 100 % | Convention (the bands of Vesterinen et al. 2017 are 70, 80 and 90 %) |
+| Minimum runs per band | 6 | To calibrate |
+
+**Limits.**
+- The speed is raw: no grade correction, no wind, heat or fatigue correction. At equal heart rate, a faster pace can come from any of them, not only from fitness.
+- The cumulative distance is 2.2 % higher on average than the integral of the recorded speed (−7.5 % to +0.5 % depending on the run, cause unknown): the speeds follow the distance.
+- Heart rate lags the effort at the start of a stretch, which the first minute removed only partly covers, and it drifts inside a long stretch (median +0.29 bpm/min). Slices are classed one by one, so no band is polluted by a whole stretch.
+- A single long run can carry a large part of a band (41 % of the minutes of one band in the first data set). The number of runs is given for that reason.
+- Treadmill runs are not excluded in this version; their speed comes from a foot pod or the belt and their heart rate response differs from outdoors.
+- The mean is more sensitive to atypical values than the median. On the first data set the two differ by 1.4 % at most per band, and removing the largest run of a band moved the mean by 1.0 to 3.3 % and the median by 0.4 to 3.6 %.
+- There are **two definitions of "steady"** in this document: the coefficient of variation of lap speeds in §4 (EF) and the 5 % band around the mean of slice speeds here.
+
+**Not in this version.** An uncertainty on the values, a comparison between two periods, and a verdict on progress. They need a statistical layer that takes into account that stretches of the same run are not independent. Candidate methods: a mean ± 1.96 standard errors over the per-run values, then a speed-heart-rate curve with a per-run index followed by a Theil–Sen trend (§9).

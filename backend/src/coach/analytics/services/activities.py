@@ -17,7 +17,7 @@ from coach.analytics.models import (
     WeekList,
     WeekSummary,
 )
-from coach.analytics.science.pace import pace_s_per_km
+from coach.analytics.science.common.pace import pace_s_per_km
 from coach.db import repositories
 from coach.db.tables import ActivityRow, LapRow
 

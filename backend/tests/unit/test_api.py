@@ -15,7 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from coach.aero.client import FakeChatClient
-from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.ef.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.api.main import create_app
 from coach.db.engine import make_engine, upgrade_schema
 from coach.ingestion.process import process

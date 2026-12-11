@@ -1,5 +1,5 @@
 """EF over a period (science.md §9), the service of the Progress page: database rows ->
-analysis of each run (analysis.py) -> trends (science/trends.py) -> results.
+analysis of each run (analysis.py) -> trends (science/common/trends.py) -> results.
 
 compute_ef_period does every calculation once and returns an internal result (EfPeriod,
 frozen dataclasses). Two readers turn it into their own contract: get_ef_series below
@@ -16,17 +16,8 @@ from enum import StrEnum
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import EfPoint, EfSeries, TrendLine
-from coach.analytics.science.ef import (
-    EligibleRun,
-    Flag,
-    Reason,
-    aerobic_ceiling,
-    choose_hr_max,
-    eligible_run,
-    hr_above_ceiling_bpm,
-)
-from coach.analytics.science.parameters import EfParameters
-from coach.analytics.science.trends import (
+from coach.analytics.science.common.parameters import EfParameters
+from coach.analytics.science.common.trends import (
     TrendVerdict,
     change_pct,
     line_change_pct,
@@ -34,6 +25,15 @@ from coach.analytics.science.trends import (
     sen_slope_interval,
     theil_sen,
     trend_verdict,
+)
+from coach.analytics.science.ef.ef import (
+    EligibleRun,
+    Flag,
+    Reason,
+    aerobic_ceiling,
+    choose_hr_max,
+    eligible_run,
+    hr_above_ceiling_bpm,
 )
 from coach.analytics.services.analysis import analyse_stored_run
 from coach.db import repositories

@@ -15,9 +15,9 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import EfSeries
-from coach.analytics.science.ef import Flag, Reason
-from coach.analytics.science.parameters import DEFAULT_PARAMETERS
-from coach.analytics.science.trends import TrendVerdict
+from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.common.trends import TrendVerdict
+from coach.analytics.science.ef.ef import Flag, Reason
 from coach.analytics.services.analysis import get_activity_analysis
 from coach.analytics.services.profile import set_hr_max
 from coach.analytics.services.progress import (

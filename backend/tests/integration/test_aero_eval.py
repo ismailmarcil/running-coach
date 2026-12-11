@@ -29,7 +29,7 @@ from coach.aero.models import CoachAnswer, EfCoachContext
 from coach.aero.prompts import ACTIVITY_VERSION, PROGRESS_EF_VERSION
 from coach.aero.service import activity_messages, progress_ef_messages
 from coach.aero.verify import verify_answer
-from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services.activities import default_week_period
 from coach.config import Settings
 from coach.db.engine import make_engine

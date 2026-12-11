@@ -1,5 +1,5 @@
 """EF and decoupling of one run (F9), the service of the Activity page: database rows ->
-pure analysis (science/ef.py) -> read models. The EF over a period is in progress.py.
+pure analysis (science/ef/ef.py) -> read models. The EF over a period is in progress.py.
 
 Computed on demand at each call, never stored: a new HR max, label or parameter applies
 at once to the whole history. Shared by the API and, later, the coach. The caller
@@ -12,7 +12,8 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import ActivityAnalysis, AnalysisPortion
-from coach.analytics.science.ef import (
+from coach.analytics.science.common.parameters import EfParameters
+from coach.analytics.science.ef.ef import (
     Portion,
     RunAnalysis,
     RunLabel,
@@ -21,7 +22,6 @@ from coach.analytics.science.ef import (
     mean_abs_grade_pct,
     segments_from_laps,
 )
-from coach.analytics.science.parameters import EfParameters
 from coach.db import repositories
 from coach.db.tables import ActivityRow, LabelRow, LapRow
 from coach.domain.models import LabelFamily, Lap

@@ -9,7 +9,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
-from coach.analytics.science.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.ef.ef import DecouplingVerdict, Flag, Reason, Reliability
 from coach.domain.models import LabelFamily
 
 

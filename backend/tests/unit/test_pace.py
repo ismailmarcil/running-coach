@@ -1,6 +1,6 @@
-"""Unit tests for the pace (analytics/science/pace.py)."""
+"""Unit tests for the pace (analytics/science/common/pace.py)."""
 
-from coach.analytics.science.pace import pace_s_per_km
+from coach.analytics.science.common.pace import pace_s_per_km
 
 
 def test_pace_is_duration_over_distance_in_seconds_per_km() -> None:

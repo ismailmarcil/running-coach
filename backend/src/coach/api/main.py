@@ -25,7 +25,7 @@ from coach.analytics.models import (
     NeighbourDirection,
     WeekList,
 )
-from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
 from coach.analytics.services.activities import (
     ActivityNotFoundError,
     default_week_period,

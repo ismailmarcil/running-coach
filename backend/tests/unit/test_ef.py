@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from coach.analytics.science.ef import (
+from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.ef.ef import (
     DecouplingVerdict,
     Flag,
     Reason,
@@ -28,7 +29,6 @@ from coach.analytics.science.ef import (
     speed_cv,
     split_halves,
 )
-from coach.analytics.science.parameters import DEFAULT_PARAMETERS
 from coach.domain.models import LabelFamily, Lap
 
 PARAMS = DEFAULT_PARAMETERS

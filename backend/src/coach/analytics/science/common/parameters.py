@@ -1,4 +1,7 @@
-"""Thresholds of the EF and decoupling analysis (science.md §10).
+"""Thresholds of the analyses: one class per metric, each with its own algorithm version.
+
+EF and decoupling: `EfParameters` (science.md §10). Speed by heart-rate band:
+`SpeedByHrBandParameters` (science.md §14).
 
 These values are part of the algorithm, not user settings: they are not read from the
 configuration. Changing one changes the algorithm version.
@@ -46,3 +49,32 @@ class EfParameters:
 
 
 DEFAULT_PARAMETERS = EfParameters()
+
+
+@dataclass(frozen=True)
+class SpeedByHrBandParameters:
+    """All thresholds of the speed by heart-rate band (science.md §14)."""
+
+    algorithm_version: str = "speed-by-hr-band-1"
+    # A run's points are cut where two consecutive points are more than this apart:
+    # nothing is interpolated across a cut (§14, step 1).
+    max_point_gap_s: float = 30.0
+    # A slice ends at the first point at least this long after its start (§14, step 2).
+    slice_s: float = 60.0
+    # Slices starting within this much timer time are left out: the warm-up (§14, step 2).
+    warmup_s: float = 10 * 60
+    # A slice stays in the stretch while its speed is within this fraction of the mean
+    # speed of the slices already in it (a ratio, not a percentage; §14, step 3).
+    max_speed_deviation: float = 0.05
+    # Shorter stretches are dropped; the first slice counts in the duration (§14, step 3).
+    min_stretch_s: float = 4 * 60
+    # Slices left out at the start of every kept stretch (§14, step 4).
+    slices_removed_at_stretch_start: int = 1
+    # Bands, in points of % of HRmax (§14, step 5): [lowest, lowest + width), ...,
+    # [highest - width, highest], the last one closed at 100 % exactly; plus one open
+    # band below the lowest bound and one above the highest.
+    band_width_pct: int = 5
+    lowest_band_pct: int = 50
+    highest_band_pct: int = 100
+    # Bands with fewer runs: no mean and no quartiles, status "not_enough_runs" (§14, step 7).
+    min_runs_per_band: int = 6

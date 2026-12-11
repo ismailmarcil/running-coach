@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from coach.analytics.science.trends import (
+from coach.analytics.science.common.trends import (
     TrendVerdict,
     change_pct,
     line_change_pct,

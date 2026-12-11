@@ -30,7 +30,7 @@ from coach.aero.service import (
     get_activity_answer,
     get_progress_ef_answer,
 )
-from coach.analytics.science.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
 from stored_runs import FROM, TO, add_run, label, new_engine
 
 PARAMS = DEFAULT_PARAMETERS
