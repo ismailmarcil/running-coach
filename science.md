@@ -188,9 +188,9 @@ The question: **at a given heart rate, how fast does the runner run?** The answe
 3. **Stretches.** Consecutive slices of the same piece form a stretch as long as the speed of each one is within **5 %** of the mean speed of the slices already in the stretch (weighted by duration: their total distance over their total time; the bound is included). The first slice outside starts a new stretch. A stretch is kept if it lasts **at least 4 minutes** (its first minute included).
 4. **First minute removed.** The first slice of every kept stretch is left out: the heart rate has not caught up with the effort yet.
 5. **Bands.** Each remaining slice goes into the band of its own heart rate, *p* = 100 × HR / HRmax: band = ⌊*p* / 5⌋ × 5, from 50 to 100 %. A band contains its lower bound, not its upper bound (55 % exactly is in 55–60 %), except the last one: 100 % exactly is in 95–100 %. Two open bands complete them: below 50 % and above 100 % (possible when the HRmax entered is too low). They are computed like the others; whether to show them is the client's choice. A slice is classed by its own heart rate: a stretch can span several bands, and no filter removes slices whose heart rate drifts.
-6. **Per band**, over the *segments* (the slices of one stretch that fall in the band; each has the id of its run, its mean heart rate in % of HRmax, its speed and its duration):
+6. **Per band**, over the *segments* (the slices of one stretch that fall in the band, consecutive or not; each has the id of its run, its mean heart rate in % of HRmax (the mean of its slices, weighted by duration), its distance, its duration and its speed, distance / duration):
    - **mean speed**, weighted by duration (equal to total distance / total time);
-   - **first and third quartiles** of the speeds of the segments, weighted by duration;
+   - **first and third quartiles** of the speeds of the segments, weighted by duration: segments sorted by speed, the quartile *q* is the speed of the first segment at which the cumulative duration reaches *q* × the total duration (no interpolation);
    - number of runs, minutes of data, and the segments themselves.
 7. **Display rule.** The mean and the quartiles are given only for a band with **at least 6 runs**. Below that the band is listed with its number of runs and minutes only.
 
