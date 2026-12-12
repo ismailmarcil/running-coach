@@ -20,11 +20,12 @@ from coach.aero.context import (
     format_pace,
 )
 from coach.aero.models import ActivityCoachContext, EfCoachContext
+from coach.analytics.science.common.hr_max import HrMaxSource
 from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
 from coach.analytics.science.common.trends import TrendVerdict
 from coach.analytics.science.ef.ef import DecouplingVerdict, Reason, Reliability
 from coach.analytics.services.analysis import get_activity_analysis
-from coach.analytics.services.progress import HrMaxSource, get_ef_series
+from coach.analytics.services.progress import get_ef_series
 from stored_runs import EASY, FROM, LAP_S, TO, add_run, ef_at, label, new_engine
 
 PARAMS = DEFAULT_PARAMETERS

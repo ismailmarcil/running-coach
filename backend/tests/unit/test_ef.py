@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from coach.analytics.science.common.hr_max import choose_hr_max
 from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
 from coach.analytics.science.ef.ef import (
     DecouplingVerdict,
@@ -17,7 +18,6 @@ from coach.analytics.science.ef.ef import (
     RunLabel,
     Segment,
     analyse_run,
-    choose_hr_max,
     decoupling_verdict,
     efficiency_factor,
     eligible_run,

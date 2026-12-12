@@ -12,13 +12,13 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import ActivityAnalysis, AnalysisPortion
+from coach.analytics.science.common.hr_max import choose_hr_max
 from coach.analytics.science.common.parameters import EfParameters
 from coach.analytics.science.ef.ef import (
     Portion,
     RunAnalysis,
     RunLabel,
     analyse_run,
-    choose_hr_max,
     mean_abs_grade_pct,
     segments_from_laps,
 )

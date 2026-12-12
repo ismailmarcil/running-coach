@@ -11,9 +11,9 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from coach.analytics.science.common.hr_max import HrMaxSource
 from coach.analytics.science.common.trends import TrendVerdict
 from coach.analytics.science.ef.ef import DecouplingVerdict, Flag, Reason, Reliability
-from coach.analytics.services.progress import HrMaxSource
 
 
 class CoachPeriod(BaseModel):

@@ -11,11 +11,11 @@ trend has enough runs to be drawn. The caller provides the Session and the param
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
-from enum import StrEnum
 
 from sqlalchemy.orm import Session
 
 from coach.analytics.models import EfPoint, EfSeries, TrendLine
+from coach.analytics.science.common.hr_max import HrMaxSource, choose_hr_max, hr_max_source
 from coach.analytics.science.common.parameters import EfParameters
 from coach.analytics.science.common.trends import (
     TrendVerdict,
@@ -31,18 +31,12 @@ from coach.analytics.science.ef.ef import (
     Flag,
     Reason,
     aerobic_ceiling,
-    choose_hr_max,
     eligible_run,
     hr_above_ceiling_bpm,
 )
 from coach.analytics.services.analysis import analyse_stored_run
 from coach.db import repositories
 from coach.db.tables import ActivityRow
-
-
-class HrMaxSource(StrEnum):
-    ENTERED = "entered"  # coach profile --hr-max
-    WATCH = "watch"  # set in the watch, read from the FIT file
 
 
 @dataclass(frozen=True)
@@ -231,12 +225,9 @@ def _profile_hr_max(
     session: Session, entered_hr_max: int | None
 ) -> tuple[int | None, HrMaxSource | None]:
     """The entered HR max, else the most recent watch value, with its source."""
-    if entered_hr_max is not None:
-        return entered_hr_max, HrMaxSource.ENTERED
     latest_watch = repositories.latest_watch_hr_max(session)
-    if latest_watch is None:
-        return None, None
-    return latest_watch[0], HrMaxSource.WATCH
+    watch_bpm = None if latest_watch is None else latest_watch[0]
+    return choose_hr_max(entered_hr_max, watch_bpm), hr_max_source(entered_hr_max, watch_bpm)
 
 
 def _trend(points: Sequence[tuple[date, float]], params: EfParameters) -> EfPeriodTrend | None:

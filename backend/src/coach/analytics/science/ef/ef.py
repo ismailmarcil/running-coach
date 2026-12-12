@@ -176,11 +176,6 @@ def _total_duration(segments: Sequence[Segment]) -> float:
 # --- Heart rate ceiling and usable laps (science.md §2, §4) -------------------------------
 
 
-def choose_hr_max(entered_bpm: int | None, watch_bpm: int | None) -> int | None:
-    """The HR max entered by the user, else the one set in the watch on the day of the run."""
-    return entered_bpm if entered_bpm is not None else watch_bpm
-
-
 def aerobic_ceiling(hr_max: int | None, params: EfParameters) -> float | None:
     """Highest average HR of an aerobic lap, or None when HR max is unknown."""
     return None if hr_max is None else hr_max * params.aerobic_ceiling_fraction
