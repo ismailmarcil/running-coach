@@ -9,7 +9,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict
 
+from coach.analytics.science.common.hr_max import HrMaxSource
 from coach.analytics.science.ef.ef import DecouplingVerdict, Flag, Reason, Reliability
+from coach.analytics.science.speed_by_hr_band.bands import BandStatus
+from coach.analytics.science.speed_by_hr_band.period import ResultStatus
 from coach.domain.models import LabelFamily
 
 
@@ -218,3 +221,53 @@ class EfSeries(BaseModel):
     min_runs_for_trend: int
     min_trend_span_days: int
     has_trend: bool  # trend_line is not None
+
+
+class SpeedByHrBandSegment(BaseModel):
+    """The part of one steady stretch that falls in one HR band (science.md §14, step 6)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    activity_id: int
+    local_date: date
+    hr_pct: float  # mean heart rate in % of the HR max of the period
+    distance_m: float
+    duration_s: float  # timer time: pauses excluded
+    pace_s_per_km: float | None  # None when the distance is 0
+
+
+class SpeedByHrBandProfile(BaseModel):
+    """One HR band of the period: [start, end) in % of the HR max, 100 % in the 95-100 band.
+
+    The paces are given only with status ok (at least 6 runs); the segments always.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    band_start_pct: int | None  # None: the open band below 50 %
+    band_end_pct: int | None  # None: the open band above 100 %
+    status: BandStatus
+    runs_count: int
+    duration_s: float
+    # Mean: total time over total distance. Quartiles of the speeds, given as paces:
+    # the slow one comes from the first quartile of the speeds, the fast one from the third.
+    mean_pace_s_per_km: float | None
+    slow_quartile_pace_s_per_km: float | None
+    fast_quartile_pace_s_per_km: float | None
+    segments: list[SpeedByHrBandSegment]  # oldest run first, then in time order
+
+
+class SpeedByHrBandResult(BaseModel):
+    """Response of /api/analysis/speed-by-hr-band: pace per HR band over a period
+    (science.md §14, algorithm speed-by-hr-band-1). Codes only, no sentences."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: ResultStatus
+    algorithm_version: str
+    hr_max_bpm: int | None  # one HR max for the whole period; None: hr_max_unknown
+    hr_max_source: HrMaxSource | None
+    period_from: date
+    period_to: date
+    runs_count: int  # runs with at least one segment
+    bands: list[SpeedByHrBandProfile]  # bands with at least one segment, by increasing HR
