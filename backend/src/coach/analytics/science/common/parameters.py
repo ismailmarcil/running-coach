@@ -78,3 +78,6 @@ class SpeedByHrBandParameters:
     highest_band_pct: int = 100
     # Bands with fewer runs: no mean and no quartiles, status "not_enough_runs" (§14, step 7).
     min_runs_per_band: int = 6
+
+
+DEFAULT_SPEED_BY_HR_BAND_PARAMETERS = SpeedByHrBandParameters()

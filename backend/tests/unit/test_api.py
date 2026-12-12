@@ -440,6 +440,96 @@ def test_ef_series_is_filtered_by_repeated_labels_or_unlabelled(client: TestClie
     assert run_count(labels="easy", unlabelled="true") == 2
 
 
+# ---- Step 3b: /api/analysis/speed-by-hr-band ----
+
+
+def test_speed_by_hr_band_has_the_spec_shape(client: TestClient) -> None:
+    response = client.get("/api/analysis/speed-by-hr-band", params=WHOLE_PERIOD)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert set(result) == {
+        "status",
+        "algorithm_version",
+        "hr_max_bpm",
+        "hr_max_source",
+        "period_from",
+        "period_to",
+        "runs_count",
+        "bands",
+    }
+    assert result["status"] == "ok"
+    assert result["algorithm_version"] == "speed-by-hr-band-1"
+    assert result["hr_max_source"] == "watch"  # no HR max entered: the one of the watch
+    assert (result["period_from"], result["period_to"]) == (
+        WHOLE_PERIOD["from"],
+        WHOLE_PERIOD["to"],
+    )
+    assert result["runs_count"] == 3
+    assert result["bands"]
+    starts = [band["band_start_pct"] for band in result["bands"]]
+    assert starts == sorted(starts)  # by increasing HR
+    for band in result["bands"]:
+        assert set(band) == {
+            "band_start_pct",
+            "band_end_pct",
+            "status",
+            "runs_count",
+            "duration_s",
+            "mean_pace_s_per_km",
+            "slow_quartile_pace_s_per_km",
+            "fast_quartile_pace_s_per_km",
+            "segments",
+        }
+        # 3 fixtures: under the 6 runs of a band, counts and segments but no pace.
+        assert band["status"] == "not_enough_runs"
+        assert band["mean_pace_s_per_km"] is None
+        assert band["segments"]
+        for segment in band["segments"]:
+            assert set(segment) == {
+                "activity_id",
+                "local_date",
+                "hr_pct",
+                "distance_m",
+                "duration_s",
+                "pace_s_per_km",
+            }
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {},  # both dates are required
+        {"from": "2026-01-01"},
+        {"from": "01/01/2026", "to": "2026-12-31"},  # not YYYY-MM-DD
+        {"from": "2026-12-31", "to": "2026-01-01"},  # from after to
+    ],
+)
+def test_speed_by_hr_band_with_invalid_dates_gives_422(
+    client: TestClient, params: dict[str, str]
+) -> None:
+    assert client.get("/api/analysis/speed-by-hr-band", params=params).status_code == 422
+
+
+def test_speed_by_hr_band_is_filtered_by_repeated_labels_or_unlabelled(client: TestClient) -> None:
+    morocco = card_id(client, "2026-05-25")
+    paris = card_id(client, "2026-10-14")
+    client.put(f"/api/activities/{morocco}/labels", json={"labels": ["easy"]})
+    client.put(f"/api/activities/{paris}/labels", json={"labels": ["long"]})
+
+    def runs_count(**filters: object) -> int:
+        response = client.get("/api/analysis/speed-by-hr-band", params={**WHOLE_PERIOD, **filters})
+        assert response.status_code == 200
+        return response.json()["runs_count"]
+
+    # Each fixture has at least one segment, so runs_count counts the runs let through.
+    assert runs_count() == 3
+    assert runs_count(labels="easy") == 1
+    assert runs_count(labels=["easy", "long"]) == 2  # ?labels=easy&labels=long
+    assert runs_count(unlabelled="true") == 1  # the Rabat run
+    assert runs_count(labels="easy", unlabelled="true") == 2
+
+
 # ---- Aero: /api/aero/progress-ef ----
 
 AERO_PERIOD = {"from": FROM.isoformat(), "to": TO.isoformat()}

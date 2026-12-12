@@ -23,9 +23,13 @@ from coach.analytics.models import (
     EfSeries,
     Label,
     NeighbourDirection,
+    SpeedByHrBandResult,
     WeekList,
 )
-from coach.analytics.science.common.parameters import DEFAULT_PARAMETERS
+from coach.analytics.science.common.parameters import (
+    DEFAULT_PARAMETERS,
+    DEFAULT_SPEED_BY_HR_BAND_PARAMETERS,
+)
 from coach.analytics.services.activities import (
     ActivityNotFoundError,
     default_week_period,
@@ -37,6 +41,7 @@ from coach.analytics.services.activities import (
 from coach.analytics.services.analysis import get_activity_analysis
 from coach.analytics.services.labels import UnknownLabelError, list_labels, set_activity_labels
 from coach.analytics.services.progress import get_ef_series
+from coach.analytics.services.speed_by_hr_band import get_speed_by_hr_band
 
 router = APIRouter(prefix="/api")
 
@@ -60,7 +65,7 @@ def get_session(request: Request) -> Iterator[Session]:
 
 SessionDep = Annotated[Session, Depends(get_session)]
 
-# Label filter (F10) of /activities, /weeks and /analysis/ef:
+# Label filter (F10) of /activities, /weeks, /analysis/ef and /analysis/speed-by-hr-band:
 # `?labels=easy&labels=long&unlabelled=true`.
 # A list query parameter needs an explicit Query(); None stands for "no label asked".
 LabelsQuery = Annotated[list[str] | None, Query()]
@@ -151,6 +156,31 @@ def list_ef(
     if date_from > date_to:
         raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
     return get_ef_series(session, date_from, date_to, DEFAULT_PARAMETERS, labels or (), unlabelled)
+
+
+@router.get("/analysis/speed-by-hr-band")
+def get_speed_by_hr_band_profile(
+    session: SessionDep,
+    date_from: Annotated[date, Query(alias="from")],
+    date_to: Annotated[date, Query(alias="to")],
+    labels: LabelsQuery = None,
+    unlabelled: bool = False,
+) -> SpeedByHrBandResult:
+    """Pace per heart-rate band of the runs between two local dates (both included),
+    with one HR max for the whole period (Progress page, science.md §14).
+
+    Label filter as in /activities; without one, every run of the period counts.
+    """
+    if date_from > date_to:
+        raise HTTPException(status_code=422, detail="'from' must not be after 'to'")
+    return get_speed_by_hr_band(
+        session,
+        date_from,
+        date_to,
+        DEFAULT_SPEED_BY_HR_BAND_PARAMETERS,
+        labels or (),
+        unlabelled,
+    )
 
 
 @router.get("/aero/progress-ef")
