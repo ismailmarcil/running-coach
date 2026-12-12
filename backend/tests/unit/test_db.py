@@ -268,6 +268,53 @@ def test_points_are_stored_with_their_activity_as_found(engine: Engine) -> None:
         assert rows[0].time_utc.tzinfo is UTC
 
 
+def ids_by_external_id(engine: Engine) -> dict[str, int]:
+    with Session(engine) as session:
+        rows = session.execute(select(ActivityRow.external_id, ActivityRow.id))
+        return {external_id: run_id for external_id, run_id in rows}
+
+
+def test_records_by_activity_gives_the_points_of_each_run_in_time_order(engine: Engine) -> None:
+    """Points inserted in reverse order come back sorted by record_index, run by run."""
+    first = make_activity()
+    insert(engine, replace(first, records=first.records[::-1]), external_id="1", sha256="a")
+    insert(engine, make_activity(device_serial=456), external_id="2", sha256="b")
+    ids = ids_by_external_id(engine)
+
+    with Session(engine) as session:
+        points = repositories.records_by_activity(session, [ids["1"], ids["2"]])
+        indexes = {key: [row.record_index for row in rows] for key, rows in points.items()}
+
+    assert indexes == {ids["1"]: [1, 2], ids["2"]: [1, 2]}
+
+
+def test_records_by_activity_gives_an_empty_list_for_a_run_without_points(
+    engine: Engine,
+) -> None:
+    insert(engine, replace(make_activity(), records=()))
+    run_id = ids_by_external_id(engine)["1"]
+
+    with Session(engine) as session:
+        assert repositories.records_by_activity(session, [run_id]) == {run_id: []}
+
+
+def test_records_by_activity_leaves_out_the_runs_not_asked_for(engine: Engine) -> None:
+    insert(engine, make_activity(), external_id="1", sha256="a")
+    insert(engine, make_activity(device_serial=456), external_id="2", sha256="b")
+    ids = ids_by_external_id(engine)
+
+    with Session(engine) as session:
+        points = repositories.records_by_activity(session, [ids["2"]])
+
+    assert list(points) == [ids["2"]]
+    assert all(row.activity_id == ids["2"] for row in points[ids["2"]])
+
+
+def test_records_by_activity_of_no_run_is_empty(engine: Engine) -> None:
+    with Session(engine) as session:
+        assert repositories.records_by_activity(session, []) == {}
+
+
 def test_elevation_and_watch_hr_max_are_stored(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         repositories.insert_activity(

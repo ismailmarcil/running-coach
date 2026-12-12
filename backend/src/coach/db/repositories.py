@@ -172,6 +172,27 @@ def get_activity(session: Session, activity_id: int) -> ActivityRow | None:
     return session.get(ActivityRow, activity_id, options=[selectinload(ActivityRow.laps)])
 
 
+def records_by_activity(
+    session: Session, activity_ids: Collection[int]
+) -> dict[int, list[RecordRow]]:
+    """The points of each given activity, in time order (record_index), in one query.
+
+    Every given id is a key, with an empty list when the activity has no point (or does
+    not exist): the caller never has to handle a missing key.
+    """
+    points: dict[int, list[RecordRow]] = {activity_id: [] for activity_id in activity_ids}
+    if not points:
+        return points  # no query for an empty list
+    query = (
+        select(RecordRow)
+        .where(RecordRow.activity_id.in_(points))
+        .order_by(RecordRow.activity_id, RecordRow.record_index)
+    )
+    for row in session.scalars(query):
+        points[row.activity_id].append(row)
+    return points
+
+
 def neighbour_activity_id(
     session: Session, start_time_utc: datetime, activity_id: int, older: bool
 ) -> int | None:
