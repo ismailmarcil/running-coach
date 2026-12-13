@@ -1,5 +1,5 @@
 // Shared by the services whose API route takes a period and the run type filter
-// (/api/weeks, /api/activities).
+// (/api/weeks, /api/activities, /api/analysis/ef, /api/analysis/speed-by-hr-band).
 
 import type { Period } from "@/domain/period";
 import type { TypeFilter } from "@/domain/type-filter";
