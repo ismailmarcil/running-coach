@@ -69,6 +69,7 @@ def test_without_hr_max_nothing_is_computed() -> None:
     assert result.status == ResultStatus.HR_MAX_UNKNOWN
     assert (result.hr_max_bpm, result.hr_max_source) == (None, None)
     assert (result.runs_count, result.bands) == (0, ())
+    assert result.period_runs_count == 1  # the runs looked at are still counted
 
 
 # --- Statuses -----------------------------------------------------------------------------
@@ -116,3 +117,45 @@ def test_runs_count_only_counts_runs_with_a_segment() -> None:
 def test_the_selection_keeps_every_run() -> None:
     runs = [steady_run(1), steady_run(2, end_s=540)]
     assert select_runs(runs) == runs
+
+
+# --- What a result lists ------------------------------------------------------------------
+
+
+def test_period_runs_count_counts_runs_with_and_without_a_stretch() -> None:
+    runs = [steady_run(1), steady_run(2, end_s=540)]
+    result = speed_by_hr_band(runs, None, 200, PARAMS)
+    assert (result.runs_count, result.period_runs_count) == (1, 2)
+
+
+def test_period_runs_count_without_any_stretch() -> None:
+    result = speed_by_hr_band([steady_run(1, end_s=540)], None, 200, PARAMS)
+    assert result.status == ResultStatus.NO_STEADY_STRETCH
+    assert (result.runs_count, result.period_runs_count) == (0, 1)
+
+
+def test_a_period_without_run_has_no_run_looked_at() -> None:
+    assert speed_by_hr_band([], None, 200, PARAMS).period_runs_count == 0
+
+
+def test_the_bands_carry_their_bounds_in_bpm() -> None:
+    [band] = speed_by_hr_band([steady_run(1)], None, 206, PARAMS).bands
+    # 150 / 206 = 72.8 %: band 70-75 %, 144.2 -> 144 and 154.5 -> 155 bpm.
+    assert band.band == HrBand(70, 75)
+    assert (band.start_bpm, band.end_bpm) == (144, 155)
+
+
+def test_a_band_without_stretch_between_two_others_is_listed_empty() -> None:
+    # HRmax 200: 140 bpm = 70 %, 170 bpm = 85 %; 75-80 and 80-85 % have nothing.
+    runs = [steady_run(1, heart_rate=140), steady_run(2, heart_rate=170)]
+
+    result = speed_by_hr_band(runs, None, 200, PARAMS)
+
+    assert [b.band for b in result.bands] == [
+        HrBand(70, 75),
+        HrBand(75, 80),
+        HrBand(80, 85),
+        HrBand(85, 90),
+    ]
+    assert [b.runs_count for b in result.bands] == [1, 0, 0, 1]
+    assert result.runs_count == 2

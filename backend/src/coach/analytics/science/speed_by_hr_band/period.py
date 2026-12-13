@@ -9,7 +9,11 @@ from enum import StrEnum
 
 from coach.analytics.science.common.hr_max import HrMaxSource, choose_hr_max, hr_max_source
 from coach.analytics.science.common.parameters import SpeedByHrBandParameters
-from coach.analytics.science.speed_by_hr_band.bands import BandProfile, band_profiles
+from coach.analytics.science.speed_by_hr_band.bands import (
+    BandProfile,
+    band_profiles,
+    fill_band_gaps,
+)
 from coach.analytics.science.speed_by_hr_band.stretches import run_stretches
 from coach.domain.models import Record
 
@@ -36,7 +40,12 @@ class SpeedByHrBand:
     hr_max_bpm: int | None
     hr_max_source: HrMaxSource | None
     runs_count: int  # runs with at least one segment
-    bands: tuple[BandProfile, ...]  # bands with at least one segment, by increasing HR
+    # Runs of the period after select_runs, with or without a stretch; given whatever the
+    # status, so that a client can say how many runs were looked at.
+    period_runs_count: int
+    # The bands from the lowest to the highest that has a segment, by increasing HR; a
+    # band in between without any segment is listed empty (fill_band_gaps).
+    bands: tuple[BandProfile, ...]
 
 
 def select_runs(runs: Sequence[PeriodRun]) -> list[PeriodRun]:
@@ -57,18 +66,18 @@ def speed_by_hr_band(
     one entered, else the most recent one set in the watch (§14, step 0)."""
     hr_max = choose_hr_max(entered_hr_max_bpm, latest_watch_hr_max_bpm)
     source = hr_max_source(entered_hr_max_bpm, latest_watch_hr_max_bpm)
+    selected = select_runs(runs)
     if hr_max is None:
-        return SpeedByHrBand(ResultStatus.HR_MAX_UNKNOWN, None, None, 0, ())
+        return SpeedByHrBand(ResultStatus.HR_MAX_UNKNOWN, None, None, 0, len(selected), ())
     stretches = [
-        (run.run_id, stretch)
-        for run in select_runs(runs)
-        for stretch in run_stretches(run.records, params)
+        (run.run_id, stretch) for run in selected for stretch in run_stretches(run.records, params)
     ]
-    bands = band_profiles(stretches, hr_max, params)
+    bands = fill_band_gaps(band_profiles(stretches, hr_max, params), hr_max, params)
     return SpeedByHrBand(
         status=ResultStatus.OK if bands else ResultStatus.NO_STEADY_STRETCH,
         hr_max_bpm=hr_max,
         hr_max_source=source,
         runs_count=len({s.run_id for band in bands for s in band.segments}),
+        period_runs_count=len(selected),
         bands=tuple(bands),
     )

@@ -246,6 +246,10 @@ class SpeedByHrBandProfile(BaseModel):
 
     band_start_pct: int | None  # None: the open band below 50 %
     band_end_pct: int | None  # None: the open band above 100 %
+    # The same bounds in bpm, HR max x bound / 100 rounded half up; None for an open end
+    # (and with hr_max_unknown, where the list of bands is empty anyway).
+    band_start_bpm: int | None
+    band_end_bpm: int | None
     status: BandStatus
     runs_count: int
     duration_s: float
@@ -270,4 +274,12 @@ class SpeedByHrBandResult(BaseModel):
     period_from: date
     period_to: date
     runs_count: int  # runs with at least one segment
-    bands: list[SpeedByHrBandProfile]  # bands with at least one segment, by increasing HR
+    # Runs of the period that passed the label filter, with or without a stretch (also
+    # with hr_max_unknown): how many runs were looked at.
+    period_runs_count: int
+    # Fewer runs in a band: no paces, status not_enough_runs (shown by the client, which
+    # does not hard-code it).
+    min_runs_per_band: int
+    # The bands from the lowest to the highest that has a segment, by increasing HR; a
+    # band in between without any segment is listed with 0 runs and not_enough_runs.
+    bands: list[SpeedByHrBandProfile]

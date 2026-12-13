@@ -456,10 +456,14 @@ def test_speed_by_hr_band_has_the_spec_shape(client: TestClient) -> None:
         "period_from",
         "period_to",
         "runs_count",
+        "period_runs_count",
+        "min_runs_per_band",
         "bands",
     }
     assert result["status"] == "ok"
     assert result["algorithm_version"] == "speed-by-hr-band-1"
+    assert result["period_runs_count"] == 3
+    assert result["min_runs_per_band"] == 6
     assert result["hr_max_source"] == "watch"  # no HR max entered: the one of the watch
     assert (result["period_from"], result["period_to"]) == (
         WHOLE_PERIOD["from"],
@@ -467,12 +471,15 @@ def test_speed_by_hr_band_has_the_spec_shape(client: TestClient) -> None:
     )
     assert result["runs_count"] == 3
     assert result["bands"]
-    starts = [band["band_start_pct"] for band in result["bands"]]
-    assert starts == sorted(starts)  # by increasing HR
+    bands = result["bands"]
+    # By increasing HR, without a gap: each band starts where the previous one ends.
+    assert [b["band_end_pct"] for b in bands[:-1]] == [b["band_start_pct"] for b in bands[1:]]
     for band in result["bands"]:
         assert set(band) == {
             "band_start_pct",
             "band_end_pct",
+            "band_start_bpm",
+            "band_end_bpm",
             "status",
             "runs_count",
             "duration_s",
@@ -484,7 +491,11 @@ def test_speed_by_hr_band_has_the_spec_shape(client: TestClient) -> None:
         # 3 fixtures: under the 6 runs of a band, counts and segments but no pace.
         assert band["status"] == "not_enough_runs"
         assert band["mean_pace_s_per_km"] is None
-        assert band["segments"]
+        # A band in between without segment is listed with 0 runs (filled gap).
+        assert bool(band["segments"]) == (band["runs_count"] > 0)
+        # Bounds in bpm (computed in test_speed_by_hr_band_bands.py): None for an open end.
+        assert (band["band_start_bpm"] is None) == (band["band_start_pct"] is None)
+        assert (band["band_end_bpm"] is None) == (band["band_end_pct"] is None)
         for segment in band["segments"]:
             assert set(segment) == {
                 "activity_id",

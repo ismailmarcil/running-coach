@@ -70,8 +70,10 @@ def test_six_steady_runs_give_one_band_with_its_paces(engine: Engine) -> None:
     assert (result.hr_max_bpm, result.hr_max_source) == (200, HrMaxSource.WATCH)
     assert (result.period_from, result.period_to) == (FROM, TO)
     assert result.runs_count == 6
+    assert (result.period_runs_count, result.min_runs_per_band) == (6, 6)
     [band] = result.bands
     assert (band.band_start_pct, band.band_end_pct) == (75, 80)
+    assert (band.band_start_bpm, band.band_end_bpm) == (150, 160)
     assert (band.status, band.runs_count) == (BandStatus.OK, 6)
     assert band.duration_s == pytest.approx(6 * 540)
     assert band.mean_pace_s_per_km == pytest.approx(PACE)
@@ -132,6 +134,7 @@ def test_without_any_hr_max_nothing_is_computed(engine: Engine) -> None:
     assert result.status == ResultStatus.HR_MAX_UNKNOWN
     assert (result.hr_max_bpm, result.hr_max_source) == (None, None)
     assert (result.runs_count, result.bands) == (0, [])
+    assert result.period_runs_count == 1
 
 
 def test_a_period_without_run_has_no_steady_stretch(engine: Engine) -> None:
@@ -142,7 +145,7 @@ def test_a_period_without_run_has_no_steady_stretch(engine: Engine) -> None:
 
     assert result.status == ResultStatus.NO_STEADY_STRETCH
     assert result.hr_max_bpm == 200
-    assert (result.runs_count, result.bands) == (0, [])
+    assert (result.runs_count, result.period_runs_count, result.bands) == (0, 0, [])
 
 
 def test_the_label_filter_leaves_out_the_other_runs(engine: Engine) -> None:
@@ -152,5 +155,28 @@ def test_the_label_filter_leaves_out_the_other_runs(engine: Engine) -> None:
 
     result = compute(engine, labels=["easy"])
 
-    assert result.runs_count == 1
+    assert (result.runs_count, result.period_runs_count) == (1, 1)
     assert [s.activity_id for s in result.bands[0].segments] == [kept]
+
+
+def test_a_band_without_stretch_between_two_others_is_listed_empty(engine: Engine) -> None:
+    # Watch HR max 200: 140 bpm = 70 %, 170 bpm = 85 %.
+    add_steady_run(engine, date(2026, 10, 1), heart_rate=140)
+    add_steady_run(engine, date(2026, 10, 2), heart_rate=170)
+
+    bands = compute(engine).bands
+
+    assert [(b.band_start_pct, b.runs_count) for b in bands] == [(70, 1), (75, 0), (80, 0), (85, 1)]
+    empty = bands[1]
+    assert (empty.status, empty.duration_s, empty.segments) == (BandStatus.NOT_ENOUGH_RUNS, 0, [])
+    assert (empty.band_start_bpm, empty.band_end_bpm) == (150, 160)
+    assert empty.mean_pace_s_per_km is None
+
+
+def test_runs_without_stretch_count_in_the_runs_of_the_period(engine: Engine) -> None:
+    add_steady_run(engine, date(2026, 10, 1))
+    add_run(engine, date(2026, 10, 2))  # no point: no stretch
+
+    result = compute(engine)
+
+    assert (result.runs_count, result.period_runs_count) == (1, 2)

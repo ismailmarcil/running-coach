@@ -65,6 +65,8 @@ def get_speed_by_hr_band(
         period_from=date_from,
         period_to=date_to,
         runs_count=result.runs_count,
+        period_runs_count=result.period_runs_count,
+        min_runs_per_band=params.min_runs_per_band,
         bands=[_to_profile(band, local_dates) for band in result.bands],
     )
 
@@ -86,6 +88,8 @@ def _to_profile(band: BandProfile, local_dates: dict[int, date]) -> SpeedByHrBan
     return SpeedByHrBandProfile(
         band_start_pct=band.band.start_pct,
         band_end_pct=band.band.end_pct,
+        band_start_bpm=band.start_bpm,
+        band_end_bpm=band.end_bpm,
         status=band.status,
         runs_count=band.runs_count,
         duration_s=band.duration_s,

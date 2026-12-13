@@ -1,6 +1,6 @@
 # Science — how the analyses are computed
 
-> Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
+> Version 0.12 — 2026-12-13 (§14: what a result lists, display only; the algorithm is unchanged). Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
 
 Running platforms show advanced metrics (VO2max, race predictor, training status) without saying how they are computed. This project does the opposite: **every number has a written definition** — its formula, the data it uses, when it is valid, its limits and its sources. The code follows this document exactly; an analysis is implemented only once it is defined here.
 
@@ -197,6 +197,8 @@ The question: **at a given heart rate, how fast does the runner run?** The answe
 Speeds are in m/s inside the analysis; showing a pace (min/km) is the job of the client.
 
 **Statuses of a result.** `ok`; `hr_max_unknown` (no computation); `no_steady_stretch` (no run, or no stretch, in the period). A band with fewer than 6 runs is `not_enough_runs`.
+
+**What a result lists (display, no effect on the computation).** Every band between the lowest and the highest band that has a segment, in increasing heart-rate order: a band in between without any segment is listed with 0 runs, 0 minutes and the status `not_enough_runs`, so that a client never has to guess a missing band. Each band comes with its bounds in bpm, HRmax × bound / 100 rounded to the nearest integer (half up); an open end has no bound. The result also gives the number of runs of the period that passed the label filter, whether or not they have a stretch, so that a client can say how many runs were looked at when none has one.
 
 | Parameter | Value | Status |
 |---|---|---|
