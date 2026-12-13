@@ -37,7 +37,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
           <PeriodSelector
             key={`${period.preset}:${period.from}:${period.to}`}
             current={period}
-            filter={filter}
+            filters={[{ prefix: "", filter }]}
           />
         </>
       }

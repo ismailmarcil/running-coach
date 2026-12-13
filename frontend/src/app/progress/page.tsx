@@ -53,8 +53,7 @@ export default async function ProgressPage({ searchParams }: PageProps<"/progres
         <PeriodSelector
           key={`${period.preset}:${period.from}:${period.to}`}
           current={period}
-          filter={efFilter}
-          filterPrefix={EF_FILTER_PREFIX}
+          filters={[{ prefix: EF_FILTER_PREFIX, filter: efFilter }]}
         />
       }
     >

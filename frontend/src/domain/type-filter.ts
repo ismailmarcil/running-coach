@@ -1,4 +1,4 @@
-// Run type filter (F10, design.md §6): the Overview's, and the EF card's on the Progress page.
+// Run type filter (F10, design.md §6): the Overview's, and each card's on the Progress page.
 // Read from and written to the URL, click on a family header, text of the filter. The header marks are in label-selection.ts,
 // shared with the Activity page menu.
 // Pure: no React, no fetch, no project import.
@@ -22,6 +22,19 @@ export const EMPTY_TYPE_FILTER: TypeFilter = { labels: [], unlabelled: false };
  */
 export const EF_FILTER_PREFIX = "ef_";
 
+/** Prefix of the "Pace by heart-rate band" card's filter (Progress page): ?hr_labels=long. */
+export const HR_BAND_FILTER_PREFIX = "hr_";
+
+/**
+ * A filter and the prefix of its parameters in the URL: { prefix: "ef_", filter } is written
+ * ef_labels=...&ef_unlabelled=true. A page lists all of its filters this way, so that changing
+ * the period or one filter writes the others back unchanged.
+ */
+export type PrefixedFilter = {
+  prefix: string;
+  filter: TypeFilter;
+};
+
 /**
  * ?labels=easy&labels=long&unlabelled=true -> { labels: ["easy", "long"], unlabelled: true }.
  * A repeated parameter gives Next an array, a single one a string, none undefined: all three
@@ -42,17 +55,21 @@ export function resolveTypeFilter(
 }
 
 /**
- * `search` (the period's part of the URL, "period=12W") with the filter added:
- * "period=12W&labels=easy&labels=long&unlabelled=true". The inverse of resolveTypeFilter,
- * with the same `prefix`.
+ * `search` (the period's part of the URL, "period=12W") with every filter added, in the
+ * order given, each with its own prefix:
+ * [{ prefix: "", filter: { labels: ["easy", "long"], unlabelled: true } }] ->
+ * "period=12W&labels=easy&labels=long&unlabelled=true".
+ * The inverse of resolveTypeFilter, called once per prefix.
  */
-export function withTypeFilter(search: string, filter: TypeFilter, prefix = ""): string {
+export function withTypeFilters(search: string, filters: readonly PrefixedFilter[]): string {
   const params = new URLSearchParams(search);
-  for (const label of filter.labels) {
-    params.append(`${prefix}labels`, label); // append, not set: one entry per label
-  }
-  if (filter.unlabelled) {
-    params.set(`${prefix}unlabelled`, "true");
+  for (const { prefix, filter } of filters) {
+    for (const label of filter.labels) {
+      params.append(`${prefix}labels`, label); // append, not set: one entry per label
+    }
+    if (filter.unlabelled) {
+      params.set(`${prefix}unlabelled`, "true");
+    }
   }
   return params.toString();
 }

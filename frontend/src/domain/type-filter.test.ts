@@ -3,11 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   EF_FILTER_PREFIX,
   EMPTY_TYPE_FILTER,
+  HR_BAND_FILTER_PREFIX,
   resolveTypeFilter,
   summarizeTypeFilter,
   toggleFamily,
-  withTypeFilter,
+  withTypeFilters,
+  type TypeFilter,
 } from "@/domain/type-filter";
+
+/** The Overview's case: one filter, without prefix. */
+const withTypeFilter = (search: string, filter: TypeFilter, prefix = "") =>
+  withTypeFilters(search, [{ prefix, filter }]);
 
 const AEROBIC = ["easy", "recovery", "long"];
 
@@ -61,7 +67,7 @@ describe("prefixed filter (a card's own parameters)", () => {
   });
 });
 
-describe("withTypeFilter", () => {
+describe("withTypeFilters with one filter (the Overview's case)", () => {
   it("adds one 'labels' per label after the period, and unlabelled", () => {
     expect(withTypeFilter("period=12W", { labels: ["easy", "long"], unlabelled: true })).toBe(
       "period=12W&labels=easy&labels=long&unlabelled=true",
@@ -81,6 +87,56 @@ describe("withTypeFilter", () => {
     expect(
       resolveTypeFilter({ labels: params.getAll("labels"), unlabelled: params.get("unlabelled") ?? undefined }),
     ).toEqual(filter);
+  });
+});
+
+describe("withTypeFilters (several filters on one page)", () => {
+  const ef = { labels: ["easy", "long"], unlabelled: false };
+  const hr = { labels: ["tempo"], unlabelled: true };
+
+  it("no filter: the period alone", () => {
+    expect(withTypeFilters("period=12W", [])).toBe("period=12W");
+  });
+
+  it("one filter: the same as the Overview's", () => {
+    expect(withTypeFilters("period=12W", [{ prefix: "", filter: hr }])).toBe(
+      "period=12W&labels=tempo&unlabelled=true",
+    );
+  });
+
+  it("two filters with their own prefixes, each read back with its prefix", () => {
+    const search = withTypeFilters("period=6M", [
+      { prefix: EF_FILTER_PREFIX, filter: ef },
+      { prefix: HR_BAND_FILTER_PREFIX, filter: hr },
+    ]);
+
+    expect(search).toBe("period=6M&ef_labels=easy&ef_labels=long&hr_labels=tempo&hr_unlabelled=true");
+    const params = new URLSearchParams(search);
+    const query = (prefix: string) => ({
+      [`${prefix}labels`]: params.getAll(`${prefix}labels`),
+      [`${prefix}unlabelled`]: params.get(`${prefix}unlabelled`) ?? undefined,
+    });
+    expect(resolveTypeFilter(query(EF_FILTER_PREFIX), EF_FILTER_PREFIX)).toEqual(ef);
+    expect(resolveTypeFilter(query(HR_BAND_FILTER_PREFIX), HR_BAND_FILTER_PREFIX)).toEqual(hr);
+  });
+
+  it("the same label in two filters is written once per filter", () => {
+    const easy = { labels: ["easy"], unlabelled: false };
+    expect(
+      withTypeFilters("period=4W", [
+        { prefix: EF_FILTER_PREFIX, filter: easy },
+        { prefix: HR_BAND_FILTER_PREFIX, filter: easy },
+      ]),
+    ).toBe("period=4W&ef_labels=easy&hr_labels=easy");
+  });
+
+  it("only Unlabelled in one filter, nothing in the other", () => {
+    expect(
+      withTypeFilters("period=1Y", [
+        { prefix: EF_FILTER_PREFIX, filter: EMPTY_TYPE_FILTER },
+        { prefix: HR_BAND_FILTER_PREFIX, filter: { labels: [], unlabelled: true } },
+      ]),
+    ).toBe("period=1Y&hr_unlabelled=true");
   });
 });
 

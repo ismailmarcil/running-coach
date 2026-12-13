@@ -5,7 +5,8 @@
 // into the URL (with the period), and the page reloads the filtered data.
 // Two placements: the Overview's header (parameters labels, unlabelled), and a card's title
 // line on the Progress page (prefixed parameters, e.g. ef_labels, and families that do not
-// apply to the card greyed, with a note saying so).
+// apply to the card greyed, with a note saying so). The other filters of the page are
+// written back unchanged.
 
 import { CheckMenu, CheckRow, MenuLink } from "@/components/ui/CheckMenu";
 import { formatCount, formatNameList } from "@/domain/format";
@@ -14,6 +15,7 @@ import type { Period } from "@/domain/period";
 import {
   EMPTY_TYPE_FILTER,
   summarizeTypeFilter,
+  type PrefixedFilter,
   toggleFamily,
   type TypeFilter as TypeFilterValue, // the component takes the name TypeFilter
 } from "@/domain/type-filter";
@@ -35,8 +37,10 @@ type TypeFilterProps = {
    * `relative` ancestor, chosen by the card (its whole title line: room on a phone).
    */
   placement?: "header" | "card";
-  /** Prefix of the filter's parameters in the URL: "" (Overview) or "ef_" (EF card). */
+  /** Prefix of the filter's parameters in the URL: "" (Overview), "ef_" or "hr_" (cards). */
   prefix?: string;
+  /** The page's other filters (other cards), kept as they are when this one changes. */
+  otherFilters?: readonly PrefixedFilter[];
   /** Families greyed in the menu (not clickable), and the note shown in its footer. */
   disabledFamilies?: string[];
   note?: string;
@@ -48,16 +52,17 @@ export function TypeFilter({
   period,
   placement = "header",
   prefix = "",
+  otherFilters = [],
   disabledFamilies = [],
   note,
 }: TypeFilterProps) {
   const t = useT();
-  const navigate = usePeriodFilterNavigation(prefix);
+  const navigate = usePeriodFilterNavigation();
   const text = useTypeFilterText(current, catalogue);
   const inCard = placement === "card";
 
   // A Period is a valid PeriodChoice: a fixed preset only writes its name to the URL.
-  const show = (filter: TypeFilterValue) => navigate(period, filter);
+  const show = (filter: TypeFilterValue) => navigate(period, [...otherFilters, { prefix, filter }]);
 
   return (
     // Header: relative here, the menu opens under the filter (header's right side).

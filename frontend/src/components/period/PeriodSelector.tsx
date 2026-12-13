@@ -4,23 +4,24 @@ import { useState } from "react";
 
 import { SegmentedControl, type SegmentOption } from "@/components/ui/SegmentedControl";
 import { FIXED_PRESETS, type Period, type Preset } from "@/domain/period";
-import type { TypeFilter } from "@/domain/type-filter";
+import type { PrefixedFilter } from "@/domain/type-filter";
 import { usePeriodFilterNavigation } from "@/hooks/usePeriodFilterNavigation";
 import { useT } from "@/hooks/useT";
 
 type PeriodSelectorProps = {
   /** Period read from the URL by the page: gives the active button and the initial dates. */
   current: Period;
-  /** Type filter read from the URL: kept as is when the period changes. */
-  filter: TypeFilter;
-  /** Prefix of the filter's parameters: "" on the Overview, "ef_" on the Progress page. */
-  filterPrefix?: string;
+  /**
+   * Every type filter of the page, read from the URL, with the prefix of its parameters
+   * ("" on the Overview, one per card on the Progress page): kept as is when the period changes.
+   */
+  filters: readonly PrefixedFilter[];
 };
 
 /** Presets 4W / 12W / 6M / 1Y, or Custom with two dates. Every choice goes into the URL. */
-export function PeriodSelector({ current, filter, filterPrefix = "" }: PeriodSelectorProps) {
+export function PeriodSelector({ current, filters }: PeriodSelectorProps) {
   const t = useT();
-  const navigate = usePeriodFilterNavigation(filterPrefix);
+  const navigate = usePeriodFilterNavigation();
   // State kept in the browser between two renders: are the date fields shown, and their values.
   const [showDates, setShowDates] = useState(current.preset === "custom");
   const [from, setFrom] = useState(current.from);
@@ -32,7 +33,7 @@ export function PeriodSelector({ current, filter, filterPrefix = "" }: PeriodSel
       return;
     }
     setShowDates(false);
-    navigate({ preset }, filter);
+    navigate({ preset }, filters);
   }
 
   function changeDates(nextFrom: string, nextTo: string) {
@@ -40,7 +41,7 @@ export function PeriodSelector({ current, filter, filterPrefix = "" }: PeriodSel
     setTo(nextTo);
     // An empty field gives ""; "YYYY-MM-DD" strings compare like dates.
     if (nextFrom !== "" && nextTo !== "" && nextFrom <= nextTo) {
-      navigate({ preset: "custom", from: nextFrom, to: nextTo }, filter);
+      navigate({ preset: "custom", from: nextFrom, to: nextTo }, filters);
     }
   }
 
