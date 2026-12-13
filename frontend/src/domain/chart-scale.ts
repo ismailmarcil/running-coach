@@ -53,6 +53,21 @@ export function niceRange(minValue: number, maxValue: number, steps = STEPS): Ra
 }
 
 /**
+ * Fixed-step axis around some values, with a margin: from the multiple of `step` at or below
+ * (smallest - margin) to the one at or above (largest + margin), graduated every `step`.
+ * Pace axis of the heart-rate band chart: margin 10 s, step 30 s, [422, 450] -> 390 to 480.
+ * The margin keeps every value off the axis ends, so `min` < `max` even for a single value.
+ * `values` must not be empty.
+ */
+export function paddedRange(values: readonly number[], margin: number, step: number): RangeScale {
+  const min = Math.floor((Math.min(...values) - margin) / step) * step;
+  const max = Math.ceil((Math.max(...values) + margin) / step) * step;
+  const count = Math.round((max - min) / step);
+  const ticks = Array.from({ length: count + 1 }, (_, k) => min + k * step);
+  return { min, max, ticks };
+}
+
+/**
  * Like niceRange, but `max` is always strictly above `maxValue` (one more step if needed).
  * For bars that start at `max` (inverted pace axis): the slowest one never has a zero height.
  */

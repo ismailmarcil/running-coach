@@ -38,7 +38,27 @@ export function formatPortionSize(meters: number, seconds: number, locale: strin
 
 /** 342 s/km -> "5:42 /km"; null (no distance) -> "–". */
 export function formatPace(secondsPerKm: number | null, locale: string): string {
-  return secondsPerKm === null ? MISSING : `${clock(secondsPerKm, locale)} /km`;
+  return secondsPerKm === null ? MISSING : `${formatPaceClock(secondsPerKm, locale)} /km`;
+}
+
+/**
+ * A pace without its unit: 434 s/km -> "7:14". For a pace axis, whose graduations do not
+ * repeat "/km", and under the columns of the heart-rate band chart.
+ */
+export function formatPaceClock(secondsPerKm: number, locale: string): string {
+  return clock(secondsPerKm, locale);
+}
+
+/**
+ * A duration in whole minutes, rounded to the nearest: 6180 s -> "103 min", 0 -> "0 min"
+ * (unit from the locale). For amounts of time, not timer times (formatDuration).
+ */
+export function formatMinutes(seconds: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "minute",
+    unitDisplay: "short",
+  }).format(Math.round(seconds / 60));
 }
 
 /** 152 -> "152 bpm", 145.4 (an average) -> "145 bpm"; null (no sensor) -> "–". */

@@ -6,6 +6,7 @@ import {
   dateTicks,
   FINE_STEPS,
   niceRange,
+  paddedRange,
   niceRangeAbove,
   niceScale,
   scaleX,
@@ -185,5 +186,32 @@ describe("splitAtNulls", () => {
   it("gives no run without values", () => {
     expect(splitAtNulls([null, null])).toEqual([]);
     expect(splitAtNulls([])).toEqual([]);
+  });
+});
+
+describe("paddedRange (pace axis: margin 10 s, step 30 s)", () => {
+  it("from the step at or below (min - margin) to the one at or above (max + margin)", () => {
+    // 327 - 10 = 317 -> 300; 450 + 10 = 460 -> 480.
+    expect(paddedRange([422, 450, 327, 371], 10, 30)).toEqual({
+      min: 300,
+      max: 480,
+      ticks: [300, 330, 360, 390, 420, 450, 480],
+    });
+  });
+
+  it("a single value still gets an axis around it", () => {
+    expect(paddedRange([434], 10, 30)).toEqual({ min: 420, max: 450, ticks: [420, 450] });
+  });
+
+  it("equal values: the same as one", () => {
+    expect(paddedRange([434, 434], 10, 30)).toEqual(paddedRange([434], 10, 30));
+  });
+
+  it("values on a multiple of the step are kept off the axis ends by the margin", () => {
+    expect(paddedRange([420, 450], 10, 30)).toEqual({
+      min: 390,
+      max: 480,
+      ticks: [390, 420, 450, 480],
+    });
   });
 });

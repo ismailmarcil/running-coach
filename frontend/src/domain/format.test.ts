@@ -12,9 +12,11 @@ import {
   formatEf,
   formatHeartRate,
   formatList,
+  formatMinutes,
   formatNameList,
   formatMonth,
   formatPace,
+  formatPaceClock,
   formatPercent,
   formatPortionSize,
   formatShortDate,
@@ -158,5 +160,33 @@ describe("formatNameList", () => {
     expect(formatNameList(["Easy"], "en")).toBe("Easy");
     expect(formatNameList(["Race pace", "Track"], "en")).toBe("Race pace, Track");
     expect(formatNameList(["Easy", "Long", "Trail"], "en")).toBe("Easy, Long, Trail");
+  });
+});
+
+describe("formatPaceClock", () => {
+  it("a pace without its unit", () => {
+    expect(formatPaceClock(434, "en")).toBe("7:14");
+    expect(formatPaceClock(390, "en")).toBe("6:30");
+  });
+
+  it("rounds to the second, like formatPace", () => {
+    expect(formatPaceClock(359.6, "en")).toBe("6:00");
+    expect(formatPace(434.2, "en")).toBe(`${formatPaceClock(434.2, "en")} /km`);
+  });
+});
+
+describe("formatMinutes", () => {
+  it("whole minutes, rounded to the nearest", () => {
+    expect(formatMinutes(6180, "en")).toBe("103 min");
+    expect(formatMinutes(6209, "en")).toBe("103 min"); // 103.48
+    expect(formatMinutes(6210, "en")).toBe("104 min"); // 103.5: half up
+  });
+
+  it("no time at all: 0 min", () => {
+    expect(formatMinutes(0, "en")).toBe("0 min");
+  });
+
+  it("separators from the locale", () => {
+    expect(formatMinutes(90_000, "en")).toBe("1,500 min");
   });
 });
