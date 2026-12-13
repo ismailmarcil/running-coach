@@ -150,6 +150,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analysis/speed-by-hr-band": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Speed By Hr Band Profile
+         * @description Pace per heart-rate band of the runs between two local dates (both included),
+         *     with one HR max for the whole period (Progress page, science.md §14).
+         *
+         *     Label filter as in /activities; without one, every run of the period counts.
+         */
+        get: operations["get_speed_by_hr_band_profile_api_analysis_speed_by_hr_band_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/aero/progress-ef": {
         parameters: {
             query?: never;
@@ -343,6 +366,11 @@ export interface components {
             first_lap_fraction: number;
         };
         /**
+         * BandStatus
+         * @enum {string}
+         */
+        BandStatus: "ok" | "not_enough_runs";
+        /**
          * DecouplingVerdict
          * @description Reading of the decoupling (science.md §6), so that no client applies a threshold.
          * @enum {string}
@@ -412,6 +440,12 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * HrMaxSource
+         * @description Where the HR max used by an analysis comes from.
+         * @enum {string}
+         */
+        HrMaxSource: "entered" | "watch";
         /**
          * Label
          * @description One label of the catalogue (F10, science.md §3). The front end translates the code.
@@ -487,6 +521,92 @@ export interface components {
          * @enum {string}
          */
         Reliability: "high" | "medium" | "low";
+        /**
+         * ResultStatus
+         * @enum {string}
+         */
+        ResultStatus: "ok" | "hr_max_unknown" | "no_steady_stretch";
+        /**
+         * SpeedByHrBandProfile
+         * @description One HR band of the period: [start, end) in % of the HR max, 100 % in the 95-100 band.
+         *
+         *     The paces are given only with status ok (at least 6 runs); the segments always.
+         */
+        SpeedByHrBandProfile: {
+            /** Band Start Pct */
+            band_start_pct: number | null;
+            /** Band End Pct */
+            band_end_pct: number | null;
+            /** Band Start Bpm */
+            band_start_bpm: number | null;
+            /** Band End Bpm */
+            band_end_bpm: number | null;
+            status: components["schemas"]["BandStatus"];
+            /** Runs Count */
+            runs_count: number;
+            /** Duration S */
+            duration_s: number;
+            /** Mean Pace S Per Km */
+            mean_pace_s_per_km: number | null;
+            /** Slow Quartile Pace S Per Km */
+            slow_quartile_pace_s_per_km: number | null;
+            /** Fast Quartile Pace S Per Km */
+            fast_quartile_pace_s_per_km: number | null;
+            /** Segments */
+            segments: components["schemas"]["SpeedByHrBandSegment"][];
+        };
+        /**
+         * SpeedByHrBandResult
+         * @description Response of /api/analysis/speed-by-hr-band: pace per HR band over a period
+         *     (science.md §14, algorithm speed-by-hr-band-1). Codes only, no sentences.
+         */
+        SpeedByHrBandResult: {
+            status: components["schemas"]["ResultStatus"];
+            /** Algorithm Version */
+            algorithm_version: string;
+            /** Hr Max Bpm */
+            hr_max_bpm: number | null;
+            hr_max_source: components["schemas"]["HrMaxSource"] | null;
+            /**
+             * Period From
+             * Format: date
+             */
+            period_from: string;
+            /**
+             * Period To
+             * Format: date
+             */
+            period_to: string;
+            /** Runs Count */
+            runs_count: number;
+            /** Period Runs Count */
+            period_runs_count: number;
+            /** Min Runs Per Band */
+            min_runs_per_band: number;
+            /** Bands */
+            bands: components["schemas"]["SpeedByHrBandProfile"][];
+        };
+        /**
+         * SpeedByHrBandSegment
+         * @description The part of one steady stretch that falls in one HR band (science.md §14, step 6).
+         */
+        SpeedByHrBandSegment: {
+            /** Activity Id */
+            activity_id: number;
+            /**
+             * Local Date
+             * Format: date
+             */
+            local_date: string;
+            /** Hr Pct */
+            hr_pct: number;
+            /** Distance M */
+            distance_m: number;
+            /** Duration S */
+            duration_s: number;
+            /** Pace S Per Km */
+            pace_s_per_km: number | null;
+        };
         /**
          * TrendLine
          * @description Overall trend (science.md §9): the Theil-Sen line at the first and the last run.
@@ -770,6 +890,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EfSeries"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_speed_by_hr_band_profile_api_analysis_speed_by_hr_band_get: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                labels?: string[] | null;
+                unlabelled?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeedByHrBandResult"];
                 };
             };
             /** @description Validation Error */

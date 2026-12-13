@@ -72,3 +72,17 @@ export type TrendLine = Schemas["TrendLine"];
  * an answer.
  */
 export type AeroAnswer = Schemas["AeroAnswer"];
+
+/**
+ * Pace per heart-rate band over a period (GET /api/analysis/speed-by-hr-band, Progress page,
+ * science.md §14): a status, the HR max used and its source, the run counts and the minimum
+ * of runs per band behind the states, and the bands from the lowest to the highest that has
+ * a segment (a band in between without any is listed with 0 runs).
+ */
+export type SpeedByHrBandResult = Schemas["SpeedByHrBandResult"];
+
+/** One HR band: its bounds in % and in bpm, status, counts and, with status ok, its paces. */
+export type SpeedByHrBandProfile = Schemas["SpeedByHrBandProfile"];
+
+/** The part of one steady stretch that falls in one band (listed by the API, not shown). */
+export type SpeedByHrBandSegment = Schemas["SpeedByHrBandSegment"];
