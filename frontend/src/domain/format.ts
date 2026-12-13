@@ -3,7 +3,7 @@
 // Unit symbols (km, /km, bpm) are universal symbols, not translated text.
 
 /** Shown when a value is absent (e.g. no heart-rate sensor): never "0". */
-const MISSING = "–";
+export const MISSING = "–";
 
 /** 10020.5 m -> "10.02 km" (unit and separators from the locale). */
 export function formatDistance(meters: number, locale: string): string {

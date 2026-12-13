@@ -13,7 +13,11 @@ import { Card } from "@/components/ui/Card";
 import { StateMessage } from "@/components/ui/StateMessage";
 import { formatCount, formatSignedPercent } from "@/domain/format";
 import type { Period } from "@/domain/period";
-import { EF_FILTER_PREFIX, type TypeFilter as TypeFilterValue } from "@/domain/type-filter";
+import {
+  EF_FILTER_PREFIX,
+  type PrefixedFilter,
+  type TypeFilter as TypeFilterValue,
+} from "@/domain/type-filter";
 import { useRevealOnHover } from "@/hooks/useRevealOnHover";
 import { useLocale, useT } from "@/hooks/useT";
 import type { EfSeries, Label, LabelFamily } from "@/lib/api/types";
@@ -30,12 +34,14 @@ type EfCardProps = {
   period: Period;
   /** The card's filter, read from the URL (ef_labels, ef_unlabelled). */
   filter: TypeFilterValue;
+  /** The page's other filters (the other cards'): kept when this one changes. */
+  otherFilters: PrefixedFilter[];
   catalogue: Label[];
-  /** Query of the run links (period, filter and back=progress). */
+  /** Query of the run links (period, filters and back=progress). */
   runLinkQuery: string;
 };
 
-export function EfCard({ series, period, filter, catalogue, runLinkQuery }: EfCardProps) {
+export function EfCard({ series, period, filter, otherFilters, catalogue, runLinkQuery }: EfCardProps) {
   const t = useT();
   const locale = useLocale();
   const [infoOpen, setInfoOpen] = useState(false);
@@ -70,6 +76,7 @@ export function EfCard({ series, period, filter, catalogue, runLinkQuery }: EfCa
             period={period}
             placement="card"
             prefix={EF_FILTER_PREFIX}
+            otherFilters={otherFilters}
             disabledFamilies={DISABLED_FAMILIES}
             note={t("filter.aerobicOnly")}
           />

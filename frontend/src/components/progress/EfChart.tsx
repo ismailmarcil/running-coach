@@ -13,6 +13,7 @@ import { activityTitle } from "@/components/activity/activity-title";
 import { DotSeries, type ActivatePointer } from "@/components/charts/DotSeries";
 import { LineSeries, type Point } from "@/components/charts/LineSeries";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { TooltipRow } from "@/components/ui/TooltipRow";
 import {
   dateTicks,
   FINE_STEPS,
@@ -252,33 +253,15 @@ function RunTooltip({ point }: { point: EfPoint }) {
       <div className="mb-1.5 text-secondary">{activityTitle(point.name, point.local_date, t, locale)}</div>
       <dl className="grid grid-cols-[1fr_auto] gap-x-3.5 text-secondary">
         {rows.map(([label, value]) => (
-          <Row key={label} label={label} value={value} />
+          <TooltipRow key={label} label={label} value={value} />
         ))}
         {/* The 4-week average at this date, set apart: it is not a value of this run. */}
-        <Row
+        <TooltipRow
           label={t("progress.ef.legend.average")}
           value={formatEf(point.trend_ef, locale)}
           separated
         />
       </dl>
     </div>
-  );
-}
-
-type RowProps = {
-  label: string;
-  value: string;
-  /** A thin line above, to set the row apart. */
-  separated?: boolean;
-};
-
-/** One "label … value" line of the tooltip. */
-function Row({ label, value, separated = false }: RowProps) {
-  const apart = separated ? "mt-1 border-t-[0.5px] border-line pt-1" : "";
-  return (
-    <>
-      <dt className={apart}>{label}</dt>
-      <dd className={`text-right font-medium text-text tabular-nums ${apart}`}>{value}</dd>
-    </>
   );
 }

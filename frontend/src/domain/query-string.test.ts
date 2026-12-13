@@ -64,6 +64,30 @@ describe("withBack and resolveBack", () => {
     });
   });
 
+  it("keeps both card filters of Progress (EF and heart-rate band) on the way back", () => {
+    // The Progress page builds its run links from its whole query (toQueryString).
+    const query = toQueryString({
+      period: "6M",
+      ef_labels: ["easy", "long"],
+      hr_labels: "tempo",
+      hr_unlabelled: "true",
+    });
+    const search = withBack(query, "progress");
+    expect(search).toBe("period=6M&ef_labels=easy&ef_labels=long&hr_labels=tempo&hr_unlabelled=true&back=progress");
+    const params = new URLSearchParams(search);
+    const searchParams = {
+      period: params.get("period") ?? undefined,
+      ef_labels: params.getAll("ef_labels"),
+      hr_labels: params.getAll("hr_labels"),
+      hr_unlabelled: params.get("hr_unlabelled") ?? undefined,
+      back: params.get("back") ?? undefined,
+    };
+    expect(resolveBack(searchParams)).toEqual({
+      page: "progress",
+      href: "/progress?period=6M&ef_labels=easy&ef_labels=long&hr_labels=tempo&hr_unlabelled=true",
+    });
+  });
+
   it("keeps a custom period: back never collides with from and to", () => {
     expect(
       resolveBack({ period: "custom", from: "2026-10-01", to: "2026-10-31", back: "progress" }),
