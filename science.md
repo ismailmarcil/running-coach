@@ -1,12 +1,14 @@
 # Science — how the analyses are computed
 
-> Version 0.12 — 2026-12-13 (§14: what a result lists, display only; the algorithm is unchanged). Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
+> Version 0.13 — 2026-12-13 (public edition: contents, wording fixes, known limits of §14, full reference for Schimpchen et al.; no algorithm changed). Version 0.12 — 2026-12-13 (§14: what a result lists, display only; the algorithm is unchanged). Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
 
 Running platforms show advanced metrics (VO2max, race predictor, training status) without saying how they are computed. This project does the opposite: **every number has a written definition** — its formula, the data it uses, when it is valid, its limits and its sources. The code follows this document exactly; an analysis is implemented only once it is defined here.
 
 Two more principles:
 - **No silent correction.** When the data is questionable, the analysis still says what it computed, and flags *why* the result may be less reliable.
 - **The coach does not compute.** It only explains results produced by this code, and cites the runs they come from.
+
+**Contents.** 1 Data · 2 Maximum heart rate and aerobic ceiling · 3 Run labels · 4 The analysed portion · 5 Efficiency factor · 6 Decoupling · 7 Grade · 8 Reliability · 9 Trends over time · 10 Parameters · 11 Planned · 12 Versions · 13 Sources · 14 Speed by heart-rate band. Sections 1–10 define the efficiency factor (EF); section 14 defines the second measure, speed by heart-rate band. Both answer one question: *is my aerobic endurance improving?*
 
 ## 1. Data
 
@@ -79,7 +81,7 @@ At least 2 laps are needed (`not_enough_laps` otherwise; EF is still given).
 
 | Decoupling | Code | Meaning |
 |---|---|---|
-| < 0 % | `negative` | The second half was more efficient (terrain, wind, cooler air, a faster finish heart rate had not followed). Not a problem |
+| < 0 % | `negative` | The second half was more efficient (terrain, wind, cooler air, or a faster finish whose heart rate had not yet caught up). Not a problem |
 | 0 to < 5 % | `stable` | Good aerobic endurance at that pace and duration (5 %: TrainingPeaks) |
 | ≥ 5 % | `drift` | Heart rate drifted up and/or speed dropped |
 
@@ -149,6 +151,7 @@ Changing a value changes the algorithm version, except while a version is in cal
 
 | Version | Date | Changes |
 |---|---|---|
+| `speed-by-hr-band-1` (calibration) | 2026-12-13 | Result also lists empty bands, bounds in bpm and the number of runs of the period (display only; the computation is unchanged) |
 | `speed-by-hr-band-1` (calibration) | 2026-12-11 | First version: profile of speed by heart-rate band over a period (§14) |
 | `ef-1` (calibration) | 2026-11-15 | Confidence interval of the trend and verdict (`improving`, `declining`, `unclear`) |
 | `ef-1` (calibration) | 2026-11-14 | Warm-up removed; grade from Garmin's corrected elevation; flag `above_aerobic_ceiling` |
@@ -168,7 +171,7 @@ Every result carries the version that produced it.
 - Sen P. K. (1968), *Estimates of the regression coefficient based on Kendall's tau*, Journal of the American Statistical Association 63(324), 1379–1389 — trend line and confidence interval of its slope.
 - Minetti A. E. et al. (2002), *Energy cost of walking and running at extreme uphill and downhill slopes*, Journal of Applied Physiology 93(3).
 - Vesterinen V. et al. (2017), *A submaximal running test with post-exercise cardiac autonomic and neuromuscular function in monitoring endurance training adaptation*, Journal of Strength and Conditioning Research, doi:10.1519/JSC.0000000000001458 — stages at 70, 80 and 90 % of HRmax; the speed at 90 % is the most sensitive to training adaptation (§14).
-- Schimpchen J. et al., *Minimally invasive ways to monitor changes in cardiocirculatory fitness in running-based sports: a systematic review*, International Journal of Sports Medicine 44(2), 95–107, doi:10.1055/a-1925-7468 — heart rate at a standardised submaximal speed follows changes in aerobic fitness in most studies, more clearly at higher intensity (§14).
+- Schimpchen J., Freitas Correia P., Meyer T. (2023), *Minimally invasive ways to monitor changes in cardiocirculatory fitness in running-based sports: a systematic review*, International Journal of Sports Medicine 44(2), 95–107, doi:10.1055/a-1925-7468 — heart rate at a standardised submaximal speed follows changes in aerobic fitness in most studies, more clearly at higher intensity (§14).
 
 ## 14. Speed by heart-rate band
 
@@ -218,6 +221,8 @@ Speeds are in m/s inside the analysis; showing a pace (min/km) is the job of the
 - A single long run can carry a large part of a band (41 % of the minutes of one band in the first data set). The number of runs is given for that reason.
 - Treadmill runs are not excluded in this version; their speed comes from a foot pod or the belt and their heart rate response differs from outdoors.
 - The mean is more sensitive to atypical values than the median. On the first data set the two differ by 1.4 % at most per band, and removing the largest run of a band moved the mean by 1.0 to 3.3 % and the median by 0.4 to 3.6 %.
+- **The profile is not guaranteed to rise with heart rate.** On the first data set, the 70–75 % band came out slightly faster than the 75–80 % band, and the 70–75 % band rested on few minutes (15 min over 7 runs). No calculation error was found; plausible causes are stretches whose heart rate sits near a band edge (74–75 %), a fractionated session whose slices are classed one by one, and the lag of heart rate behind speed. Neighbouring low bands should be compared with caution.
+- **High bands are fed mostly by non-aerobic runs.** The only filter is the one the user sets (labels), so by default every run counts. Easy and long runs rarely reach 85 % of HRmax: on the first data set, runs with a non-aerobic label made up 61 % of the minutes of the 85–90 % band. Filtering by label changes what the band describes: aerobic runs only, or all runs.
 - There are **two definitions of "steady"** in this document: the coefficient of variation of lap speeds in §4 (EF) and the 5 % band around the mean of slice speeds here.
 
 **Not in this version.** An uncertainty on the values, a comparison between two periods, and a verdict on progress. They need a statistical layer that takes into account that stretches of the same run are not independent. Candidate methods: a mean ± 1.96 standard errors over the per-run values, then a speed-heart-rate curve with a per-run index followed by a Theil–Sen trend (§9).

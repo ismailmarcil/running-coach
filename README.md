@@ -1,359 +1,79 @@
-# garmin-coach
+# running-coach
 
-Coach de course à pied **local** et open source : il récupère tes sorties depuis Garmin Connect, les stocke sur ta machine et, à terme, les analyse (dashboard et coach conversationnel).
+🇬🇧 English · 🇫🇷 [Français](README.fr.md)
 
-> **État actuel** : l'import depuis Garmin Connect (`coach login`, `coach sync`), la lecture des fichiers FIT (`coach inspect`), leur stockage en base SQLite (`coach process`) une API locale qui sert tes sorties, leurs tours et un bilan par semaine (`coach serve`), et un dashboard web (page Overview) sont disponibles, et l'ensemble se lance avec Docker (`docker compose up`). Les autres analyses et le coach arrivent dans les prochaines étapes.
+**A local, open-source running analyst. It reads your Garmin runs and answers one question: is my aerobic endurance improving?**
 
-Tes données restent sur ta machine. Le seul appel réseau est vers Garmin, pour l'import.
+Running platforms show advanced metrics without saying how they are computed. Here every number has a written definition: its formula, the data it uses, when it is valid, its limits and its sources ([`science.md`](science.md)). The code follows that document, and an analysis is implemented only once it is defined there.
 
-Deux façons de lancer l'application :
-- **avec Docker** (recommandé pour l'utiliser) : une seule commande, sans installer Python ni Node. Voir ci-dessous ;
-- **sans Docker** (pour développer) : sections 1 à 6.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/progress-dark.png">
+    <img src="assets/progress-light.png" alt="The Progress page: efficiency factor over twelve weeks, and pace by heart-rate band" width="720">
+  </picture>
+</p>
 
----
+## What it does
 
-## Lancer avec Docker
+- **Overview**: your runs and your weekly totals (distance, time, number of runs) over 4 weeks to a year, or between two dates.
+- **Activity**: one run, lap by lap, with its labels (`easy`, `long`, `tempo`, `intervals`…), and arrows to the previous and next run.
+- **Progress**: two measures of aerobic endurance, each with its own run filter:
+  - **Efficiency factor (EF)**: the distance covered per heartbeat over the longest steady, aerobic part of each run, with a 4-week average, a robust trend line (Theil–Sen) and a verdict (`improving`, `declining`, `unclear`) from a 95 % confidence interval.
+  - **Pace by heart-rate band**: at each band of 5 points of your maximum heart rate, how fast you run (mean and typical range), computed on steady stretches of at least 4 minutes. Bands with fewer than 6 runs are not given a pace.
+- **Aero, the coach** (optional): a short written reading of the page you are on. It explains results produced by the code and cites the runs they come from; **it does not compute anything**, and its figures are checked against the results.
 
-### Prérequis
+<p align="center">
+  <img src="assets/overview-light.png" alt="Overview: weekly distance over twelve weeks" width="400">
+  <img src="assets/aero-light.png" alt="Aero reading a run: the efficiency factor against the four-week average, and the decoupling" width="250">
+</p>
 
-- **Docker** avec Compose : [Docker Desktop](https://www.docker.com/products/docker-desktop/) sur macOS et Windows, Docker Engine et le plugin Compose sous Linux. Vérifie avec `docker compose version`.
-- **Un compte Garmin Connect** et **Git**.
+Both measures and their limits are defined in [`science.md`](science.md): [§5 EF](science.md#5-efficiency-factor-ef), [§9 trends](science.md#9-trends-over-time), [§14 pace by heart-rate band](science.md#14-speed-by-heart-rate-band).
 
-### La première fois
+## Quick start (Docker)
 
-Depuis la racine du repo :
-
-```bash
-git clone <url-du-repo> garmin-coach
-cd garmin-coach
-cp .env.example .env          # puis ouvre .env et règle TZ (ton fuseau, ex. Europe/Paris)
-```
-
-Sous Linux seulement, mets aussi dans `.env` tes identifiants (`id -u` pour `UID`, `id -g` pour `GID`), et crée le dossier des tokens, sinon Docker le crée au nom de `root` :
-
-```bash
-mkdir -p ~/.garminconnect
-```
-
-Puis connecte-toi à Garmin (même questions que `coach login`, voir section 4) et lance l'application :
+You need [Docker](https://www.docker.com/products/docker-desktop/) with Compose and a Garmin Connect account.
 
 ```bash
-docker compose run --rm api coach login
+git clone https://github.com/ismailmarcil/running-coach
+cd running-coach
+cp .env.example .env     # set TZ to your time zone, e.g. Europe/Paris
+docker compose run --rm api coach login      # sign in to Garmin Connect
 docker compose up --build
 ```
 
-Ouvre <http://localhost:3000>. Le premier lancement est plus long : Docker construit les images, puis la synchro importe les 365 derniers jours avant que l'API démarre.
+Then open <http://localhost:3000>. The first start is slower: Docker builds the images, then the sync imports the last 365 days of runs. On Linux, also set `UID` and `GID` in `.env` (`id -u`, `id -g`).
 
-### Ce que fait `docker compose up`
-
-1. **Synchro** (`coach sync`) : récupère les sorties qui manquent. Si elle échoue (pas de tokens, pas de réseau, limite de Garmin), le message est dans les logs et la suite démarre quand même, avec les données déjà présentes.
-2. **Traitement** (`coach process`) : range les nouveaux fichiers dans la base.
-3. **API** (`coach serve`), puis le **dashboard** sur <http://localhost:3000>.
-
-Une sortie arrivée sur Garmin Connect apparaît donc dans le dashboard au prochain `docker compose up`, sans autre commande.
-
-### Commandes utiles
-
-| Commande | Usage |
-|---|---|
-| `docker compose up --build` | Tout lancer (et reconstruire les images après une mise à jour du code). **Ctrl+C** pour arrêter |
-| `docker compose up -d` | Lancer en arrière-plan |
-| `docker compose down` | Arrêter et supprimer les conteneurs (tes données sont conservées) |
-| `docker compose run --rm api coach login` | Se reconnecter à Garmin (tokens expirés) |
-| `docker compose exec api coach sync` | Synchroniser pendant que l'application tourne |
-| `docker compose exec api coach process` | Traiter les nouveaux fichiers et voir le bilan |
-| `docker compose logs api` | Revoir les logs, dont les bilans de la synchro et du traitement au démarrage |
-
-### Où sont les données ?
-
-Au même endroit que sans Docker : `data/` à la racine du repo, et les tokens dans `~/.garminconnect`. Ces deux dossiers de ta machine sont **montés** dans le conteneur de l'API : il les lit et les écrit directement, ce n'est pas une copie. Les images Docker ne contiennent que le code : supprimer les conteneurs ou les images ne supprime aucune donnée.
-
-### Sécurité
-
-Seul le dashboard est accessible, et seulement depuis ta machine (`127.0.0.1:3000`). L'API n'est joignable que par le dashboard, à l'intérieur de Docker : aucun autre appareil du réseau ne peut lire tes sorties.
-
-### À savoir
-
-- Ne lance pas en même temps `docker compose up` et `uv run coach serve` : ils utiliseraient la même base.
-- Le port 3000 doit être libre : arrête `npm run dev` avant `docker compose up`.
-- Sans `TZ` dans `.env`, Docker refuse de démarrer (`required variable TZ is missing a value`) : sans fuseau, la semaine en cours serait fausse.
-
----
-
-## 1. Prérequis
-
-- **Python 3.12** ou plus récent.
-- **[uv](https://docs.astral.sh/uv/)**, le gestionnaire de projet Python. Pour l'installer :
-  ```bash
-  curl -LsSf https://astral.sh/uv/install.sh | sh
-  ```
-  Puis ferme et rouvre ton terminal, et vérifie avec `uv --version`.
-- **Un compte Garmin Connect** avec des activités de course.
-- **Git**, pour récupérer le code.
-
-## 2. Installation
+To get the pace-by-band card, tell the app your maximum heart rate (otherwise it uses the value set in your watch when available):
 
 ```bash
-git clone <url-du-repo> garmin-coach
-cd garmin-coach/backend
-uv sync
+docker compose exec api coach profile --hr-max 190
 ```
 
-`uv sync` crée un environnement Python isolé (le dossier `.venv/`) et y installe toutes les dépendances. Tu n'as rien à installer d'autre.
+The full guide (commands, data folders, running without Docker, troubleshooting) is in French: [README.fr.md](README.fr.md).
 
-Pour vérifier que tout fonctionne :
+## Your data
 
-```bash
-uv run coach --help
-```
+- Your runs, the database and the Garmin tokens stay on your machine (`data/` and `~/.garminconnect`). Only the dashboard is exposed, on `127.0.0.1:3000`.
+- The network is used for the Garmin import and, **only if you enable Aero with a remote model**, to send it the *analysis results* of your runs: never the FIT files nor the GPS track.
+- Aero is off while `AERO_API_KEY` is empty and the rest works as usual. It speaks any OpenAI-format API: Groq's free tier by default, or a model on your machine with Ollama (see `.env.example`).
 
-> **Toutes les commandes de ce README se lancent depuis le dossier `backend/`.** Le préfixe `uv run` exécute la commande dans l'environnement du projet.
+## Status and limits
 
-## 3. Configuration (facultative)
+This is an early version: the thresholds of both measures are still being calibrated on real runs, and the measures are validated on one runner's data so far.
 
-L'application fonctionne sans configuration : chaque réglage a une valeur par défaut. Pour en changer, copie le fichier d'exemple et modifie-le :
+- Speeds are raw: no grade, wind, heat or fatigue correction. A faster pace at the same heart rate can come from any of them, not only from fitness.
+- Neighbouring low heart-rate bands can come out in the "wrong" order on few runs, and high bands are mostly fed by hard sessions unless you filter by label (see [§14, Limits](science.md#14-speed-by-heart-rate-band)).
+- Your maximum heart rate can only be entered with `coach profile --hr-max` for now; there is no screen for it, nor for the Garmin sign-in.
+- Garmin only, through the unofficial [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) library, which can break when Garmin changes its service. Not affiliated with, nor endorsed by, Garmin.
+- The phone layout of the pace-by-band card is not tuned yet.
+- It is not medical advice.
 
-```bash
-cp .env.example .env
-```
+**Next:** comparing two periods and an uncertainty on the pace-by-band values, the coach's reading of that card, a maximum heart rate and sign-in screen, per-run-type measures, other sources (Strava, Apple Watch).
 
-| Variable | Défaut | Rôle |
-|---|---|---|
-| `COACH_DATA_DIR` | `../data` | Dossier où sont stockées tes données |
-| `COACH_SYNC_DEFAULT_DAYS` | `365` | Nombre de jours relus par `coach sync` sans `--since` |
-| `COACH_SYNC_DELAY_S` | `1` | Pause (en secondes) entre deux téléchargements |
-| `GARMINTOKENS` | `~/.garminconnect` | Dossier où sont enregistrés tes tokens Garmin |
+## For developers
 
-Le fichier `.env` n'est jamais commité.
+FastAPI and SQLite on the back end, Next.js on the front end. The code is organised in three layers: parsing of the FIT files, analyses as pure functions (`analytics/science/`) with their thresholds in one place, and an API that returns data and codes, never sentences. Tests: `cd backend && uv run pytest`, then `cd frontend && npm test`. Details: [README.fr.md](README.fr.md), section 6.
 
-## 4. Utilisation
+## License
 
-### `coach login` : se connecter à Garmin
-
-```bash
-uv run coach login
-```
-
-La commande te demande :
-1. ton **email** Garmin ;
-2. ton **mot de passe**, en saisie masquée (rien ne s'affiche quand tu tapes, c'est normal) ;
-3. un **code MFA**, seulement si la double authentification est activée sur ton compte.
-
-Si la connexion réussit, des **tokens** (des jetons d'accès) sont enregistrés dans `~/.garminconnect`. Ton mot de passe, lui, n'est **jamais** enregistré. Tu n'as besoin de te connecter qu'une fois : les commandes suivantes réutilisent les tokens.
-
-### `coach sync` : importer tes sorties
-
-```bash
-uv run coach sync                     # les 365 derniers jours
-uv run coach sync --since 2026-01-01  # depuis une date précise (format AAAA-MM-JJ)
-```
-
-La commande :
-- liste tes activités de **course** sur Garmin Connect depuis la date de départ ;
-- ignore celles déjà téléchargées, sans les retélécharger ;
-- télécharge les autres, de la plus ancienne à la plus récente, avec une courte pause entre chacune ;
-- affiche un bilan :
-  ```
-  Imported: 12
-  Already present: 40
-  Failed: 0
-  ```
-
-Tu peux la relancer autant de fois que tu veux : seules les nouvelles sorties sont téléchargées. Si elle est interrompue (Ctrl+C, coupure réseau, limite de Garmin), relance-la simplement : elle reprend là où elle s'était arrêtée, sans doublon.
-
-**Codes de sortie** : `0` si tout s'est bien passé, `1` sinon (session absente ou expirée, limite de Garmin atteinte, activité en erreur).
-
-### `coach process` : ranger tes sorties dans la base
-
-```bash
-uv run coach process
-```
-
-La commande lit tous les fichiers FIT téléchargés (`data/raw/`) et enregistre chaque sortie, avec ses tours, dans une base SQLite (`data/coach.db`). C'est cette base que les analyses utiliseront.
-
-- La base est créée au premier lancement, et mise à jour automatiquement si l'application évolue : aucune autre commande à lancer.
-- Seuls les fichiers pas encore traités sont lus : tu peux la relancer après chaque `coach sync`.
-- Une même sortie arrivée deux fois (par exemple par deux sources) n'est enregistrée qu'une fois.
-- Un fichier illisible, ou qui n'est pas une course, est signalé dans le bilan sans bloquer les autres.
-
-```
-Processed: 3
-Already present: 25
-Duplicates: 0
-Failed: 0
-```
-
-**La base est reconstructible** : tu peux supprimer `data/coach.db` à tout moment, puis relancer `coach process` pour la recréer à l'identique à partir des fichiers bruts.
-
-**Codes de sortie** : `0` si tout s'est bien passé, `1` si au moins un fichier est en erreur.
-
-### `coach serve` : lancer l'API locale
-
-```bash
-uv run coach serve              # http://127.0.0.1:8000
-uv run coach serve --port 8001  # si le port 8000 est déjà pris
-```
-
-La commande démarre l'API qu'utilisera le dashboard. Elle reste au premier plan : **Ctrl+C** pour l'arrêter. Lance `coach process` avant, sinon la base est vide (l'API répond quand même, avec des listes vides).
-
-L'API n'écoute que sur ta machine (`127.0.0.1`) : aucun autre appareil du réseau ne peut lire tes sorties.
-
-**Pour l'essayer**, ouvre <http://127.0.0.1:8000/docs> dans ton navigateur : c'est une documentation interactive (bouton *Try it out*) générée automatiquement.
-
-| Route | Réponse |
-|---|---|
-| `GET /api/activities?from=2026-01-01&to=2026-12-31` | Les cartes des sorties de la période (bornes incluses, dates locales), de la plus récente à la plus ancienne |
-| `GET /api/activities/{id}` | Une sortie et le détail de chacun de ses tours ; `404` si l'id est inconnu |
-| `GET /api/weeks?from=…&to=…` | Le bilan par semaine (lundi → dimanche) : distance, durée, nombre de sorties et leurs cartes, de la semaine la plus récente à la plus ancienne |
-
-Les dates sont au format `AAAA-MM-JJ` (`422` sinon, ou si `from` est après `to`). Elles sont obligatoires pour `/api/activities`.
-
-Pour `/api/weeks`, elles sont facultatives :
-- sans dates : les **12 dernières semaines**, semaine en cours comprise ;
-- avec seulement `to` : les 12 semaines qui finissent à cette date ;
-- une période qui commence ou finit en milieu de semaine compte la semaine entière ;
-- les semaines sans sortie apparaissent, avec des valeurs à 0 ;
-- la semaine en cours est marquée `"is_complete": false`. Les valeurs sont en unités internes : mètres, secondes, allure en **secondes par kilomètre** (330 = 5:30 /km), bpm. Les heures sont celles du lieu de la sortie.
-
-Exemple de carte :
-
-```json
-{
-  "id": 2,
-  "title": "Course du 25/05/2026",
-  "start_time_local": "2026-05-25T22:10:27",
-  "distance_m": 4999.09,
-  "duration_s": 1933.26,
-  "avg_pace_s_per_km": 386.7,
-  "avg_hr": 174
-}
-```
-
-Le titre est le nom de l'activité sur Garmin Connect, sinon « Course du <date> ». L'`id` peut changer si la base est reconstruite.
-
-### Dashboard : voir tes sorties dans le navigateur
-
-Prérequis : **Node.js 20.9 ou plus récent** (avec npm). Vérifie avec `node -v`.
-
-Dans un premier terminal, lance l'API (depuis `backend/`) :
-
-```bash
-uv run coach serve
-```
-
-Dans un second terminal, lance le dashboard (depuis `frontend/`) :
-
-```bash
-cd ../frontend
-npm install      # la première fois seulement
-npm run dev
-```
-
-Puis ouvre <http://localhost:3000>. La page **Overview** montre :
-- un sélecteur de période : `4W`, `12W` (par défaut), `6M`, `1Y` (des semaines complètes jusqu'à la semaine en cours) ou `Custom` (deux dates). La période est gardée dans l'adresse de la page : tu peux la mettre en favori ;
-- le graphique de tes totaux par semaine (distance, temps ou nombre de sorties ; survole un point pour le détail) ;
-- tes sorties de la période, deux par ligne.
-
-Le thème clair ou sombre suit le réglage de ton système. Si l'API n'est pas lancée, la page te le dit. Le navigateur ne parle qu'au dashboard, qui interroge l'API sur ta machine : rien ne sort de chez toi.
-
-Si l'API tourne sur un autre port (`coach serve --port 8001`), crée `frontend/.env.local` avec `API_URL=http://127.0.0.1:8001`.
-
-### `coach inspect` : voir ce qui est extrait d'un fichier FIT
-
-```bash
-uv run coach inspect ../data/raw/garmin/fit/<activityId>.fit
-```
-
-La commande lit un fichier FIT et affiche ce que l'application en extrait, **sans rien enregistrer** :
-- le résumé de la sortie : date et heure (UTC et locale), distance, temps, vitesse moyenne, FC moyenne et maximale, semaine ISO ;
-- le détail de chaque tour (*lap*), sous forme de tableau.
-
-Les valeurs sont affichées brutes, dans les unités internes : mètres, secondes, m/s, bpm. Utile pour comparer avec Garmin Connect, ou pour savoir quelles données sont disponibles pour les analyses.
-
-Un fichier illisible, ou qui n'est pas une sortie de course, affiche `Cannot parse …` et renvoie le code de sortie `1`.
-
-### Messages d'erreur fréquents
-
-| Message | Cause | Solution |
-|---|---|---|
-| `No valid Garmin session, run coach login` | Tokens absents ou expirés | Lancer `uv run coach login` |
-| `Garmin rejected the credentials or MFA code` | Email, mot de passe ou code MFA incorrect | Relancer `coach login` |
-| `Stopped by Garmin rate limit` | Trop de requêtes envoyées à Garmin | Attendre un peu, puis relancer `coach sync` |
-| `Cannot parse … Not a run` | Le fichier FIT n'est pas une sortie de course | Normal : seules les courses sont exploitées |
-| `Cannot parse … Missing field: local_timestamp` | Le FIT ne donne pas l'heure locale (appareil non Garmin) | Pas encore pris en charge |
-
-## 5. Où sont mes données ?
-
-```
-data/
-├── raw/                             # source de vérité : ce que coach sync a téléchargé
-│   └── garmin/
-│       ├── fit/<activityId>.fit     # le fichier original de la montre, jamais modifié
-│       └── json/<activityId>.json   # le résumé de l'activité fourni par Garmin
-└── coach.db                         # base SQLite créée par coach process (reconstructible)
-```
-
-Le dossier `data/` est ignoré par Git : tes données ne sont jamais publiées. Les fichiers `coach.db-wal` et `coach.db-shm` qui peuvent apparaître à côté de la base sont normaux (journal de SQLite).
-
-### Explorer la base
-
-La base contient deux tables : `activities` (une ligne par sortie) et `laps` (une ligne par tour, reliée à sa sortie par `activity_id`). La lire ne présente aucun risque ; et même en cas de modification, `coach process` la reconstruit.
-
-**En ligne de commande**, avec `sqlite3`, déjà installé sur macOS :
-
-```bash
-sqlite3 ../data/coach.db      # depuis backend/
-```
-
-```sql
-.tables                       -- liste des tables
-.schema activities            -- structure d'une table
-.headers on
-.mode column                  -- affichage en colonnes alignées
-SELECT id, external_id, name, local_date, distance_m, avg_hr FROM activities;
-SELECT lap_index, distance_m, timer_time_s, avg_hr, "trigger" FROM laps WHERE activity_id = 1;
-SELECT iso_year, iso_week, count(*) AS runs, sum(distance_m) / 1000 AS km
-  FROM activities GROUP BY iso_year, iso_week;    -- volume par semaine
-.quit
-```
-
-Les valeurs sont en unités internes : mètres, secondes, m/s, bpm. Les dates `*_utc` sont en UTC, `start_time_local` est l'heure locale du lieu de la sortie.
-
-**Avec une interface graphique**, au choix :
-- **VS Code** : installer l'extension **SQLite Viewer** (panneau Extensions, `Cmd+Shift+X`, rechercher « SQLite Viewer »), puis cliquer sur `data/coach.db` dans l'explorateur de fichiers. Les tables s'affichent comme un tableur, avec tri et filtres.
-- **DB Browser for SQLite**, application gratuite : `brew install --cask db-browser-for-sqlite`, puis ouvrir `data/coach.db`.
-
-**Pour tout effacer** :
-1. supprimer le dossier `data/` ;
-2. supprimer le dossier des tokens (`~/.garminconnect`) ;
-3. révoquer l'accès dans les paramètres de sécurité de ton compte Garmin. Supprimer les tokens en local ne les révoque pas chez Garmin.
-
-## 6. Pour les développeurs
-
-**Dashboard** (depuis `frontend/`) :
-
-```bash
-npm run lint                  # lint
-npm test                      # tests (Vitest, fonctions pures)
-npm run build                 # build de production
-npm run gen:api               # régénère les types de l'API (src/lib/api/schema.ts), API lancée
-```
-
-**Backend** (depuis `backend/`) :
-
-```bash
-uv run pytest                 # tous les tests (sans réseau, avec une fausse source Garmin)
-uv run pytest tests/unit/test_sync.py               # un fichier de tests
-uv run pytest tests/unit/test_sync.py::test_second_sync_downloads_nothing  # un seul test
-uv run ruff check .           # lint
-uv run ruff format .          # formatage
-```
-
-**Modifier le schéma de la base** (migrations Alembic) :
-
-1. modifier les tables dans `src/coach/db/tables.py` ;
-2. générer la migration : `uv run alembic revision --autogenerate -m "description"` ;
-3. **relire et corriger** le fichier créé dans `migrations/versions/` (Alembic produit un brouillon ; une migration n'importe jamais le code de l'application) ;
-4. vérifier : `uv run alembic check` doit répondre « No new upgrade operations detected », et `uv run pytest` doit passer.
-
-Les utilisateurs n'ont rien à faire : `coach process` applique les migrations manquantes à chaque lancement.
+[MIT](LICENSE).
