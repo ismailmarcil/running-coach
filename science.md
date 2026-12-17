@@ -1,7 +1,5 @@
 # Science — how the analyses are computed
 
-> Version 0.13 — 2026-12-13 (public edition: contents, wording fixes, known limits of §14, full reference for Schimpchen et al.; no algorithm changed). Version 0.12 — 2026-12-13 (§14: what a result lists, display only; the algorithm is unchanged). Version 0.11 — 2026-12-11. Algorithm `ef-1` (lap granularity, **in calibration**: its thresholds may still be adjusted on real runs). New: speed by heart-rate band, algorithm `speed-by-hr-band-1` (§14).
-
 Running platforms show advanced metrics (VO2max, race predictor, training status) without saying how they are computed. This project does the opposite: **every number has a written definition** — its formula, the data it uses, when it is valid, its limits and its sources. The code follows this document exactly; an analysis is implemented only once it is defined here.
 
 Two more principles:
@@ -18,7 +16,7 @@ All analyses are computed from the original files kept on disk (the FIT file of 
 |---|---|---|
 | FIT `lap` | start, timer time, distance, average speed, average heart rate | One segment per lap |
 | FIT `session` | `sub_sport` | Treadmill detection |
-| FIT `record` | time, heart rate, cumulative distance, timer segment | Speed by heart-rate band (§14) |
+| FIT `record` (one data point of the run) | time, heart rate, cumulative distance, timer segment | Speed by heart-rate band (§14) |
 | FIT `time_in_zone` | `max_heart_rate` (HRmax set in the watch on the day of the run) | Aerobic ceiling, when the user entered no HRmax |
 | Garmin summary | elevation gain and loss, **only when corrected by Garmin** | Grade of the run (§7) |
 | User | HRmax; labels of each run | Aerobic ceiling; eligibility |
@@ -46,6 +44,8 @@ A run can carry several labels. Each belongs to one of three families:
 A non-aerobic label always wins (`long` + `race` is excluded).
 
 ## 4. The analysed portion
+
+**Scope.** Sections 4 to 10 apply only to the efficiency factor (EF) and decoupling: "the portion" always means the portion used for these two. Speed by heart-rate band (§14) does not use it and selects its own data.
 
 The question is: **is there a part of the run that is steady and aerobic, and which one?**
 
