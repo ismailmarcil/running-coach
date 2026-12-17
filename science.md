@@ -6,7 +6,7 @@ Two more principles:
 - **No silent correction.** When the data is questionable, the analysis still says what it computed, and flags *why* the result may be less reliable.
 - **The coach does not compute.** It only explains results produced by this code, and cites the runs they come from.
 
-**Contents.** 1 Data · 2 Maximum heart rate and aerobic ceiling · 3 Run labels · 4 The analysed portion · 5 Efficiency factor · 6 Decoupling · 7 Grade · 8 Reliability · 9 Trends over time · 10 Parameters · 11 Planned · 12 Versions · 13 Sources · 14 Speed by heart-rate band. Sections 1–10 define the efficiency factor (EF); section 14 defines the second measure, speed by heart-rate band. Both answer one question: *is my aerobic endurance improving?*
+**Contents.** 1 Data · 2 Maximum heart rate and aerobic ceiling · 3 Run labels · 4 The analysed portion · 5 Efficiency factor · 6 Decoupling · 7 Grade · 8 Reliability · 9 Trends over time · 10 Parameters · 11 Planned · 12 Sources · 13 Speed by heart-rate band. Sections 1–10 define the efficiency factor (EF); section 13 defines the second measure, speed by heart-rate band. Both answer one question: *is my aerobic endurance improving?*
 
 ## 1. Data
 
@@ -16,7 +16,7 @@ All analyses are computed from the original files kept on disk (the FIT file of 
 |---|---|---|
 | FIT `lap` | start, timer time, distance, average speed, average heart rate | One segment per lap |
 | FIT `session` | `sub_sport` | Treadmill detection |
-| FIT `record` (one data point of the run) | time, heart rate, cumulative distance, timer segment | Speed by heart-rate band (§14) |
+| FIT `record` (one data point of the run) | time, heart rate, cumulative distance, timer segment | Speed by heart-rate band (§13) |
 | FIT `time_in_zone` | `max_heart_rate` (HRmax set in the watch on the day of the run) | Aerobic ceiling, when the user entered no HRmax |
 | Garmin summary | elevation gain and loss, **only when corrected by Garmin** | Grade of the run (§7) |
 | User | HRmax; labels of each run | Aerobic ceiling; eligibility |
@@ -45,7 +45,7 @@ A non-aerobic label always wins (`long` + `race` is excluded).
 
 ## 4. The analysed portion
 
-**Scope.** Sections 4 to 10 apply only to the efficiency factor (EF) and decoupling: "the portion" always means the portion used for these two. Speed by heart-rate band (§14) does not use it and selects its own data.
+**Scope.** Sections 4 to 10 apply only to the efficiency factor (EF) and decoupling: "the portion" always means the portion used for these two. Speed by heart-rate band (§13) does not use it and selects its own data.
 
 The question is: **is there a part of the run that is steady and aerobic, and which one?**
 
@@ -139,29 +139,17 @@ All thresholds live in one place in the code (`analytics/science/common/paramete
 | Trend line | at least 5 runs over 14 days | To calibrate |
 | Confidence of the trend verdict | 95 % | Convention (Sen 1968) |
 
-Changing a value changes the algorithm version, except while a version is in calibration. The parameters of the speed by heart-rate band are in §14.
+Changing a value changes the algorithm version, except while a version is in calibration. The parameters of the speed by heart-rate band are in §13.
 
 ## 11. Planned
 
 - **Point granularity** (`ef-2`): one-second segments from the FIT points, steadiness checked inside laps, exact warm-up removal, grade per stretch from smoothed altitude.
 - **Grade-adjusted pace** (Minetti et al., 2002), once the grade per stretch is reliable.
-- **Speed by heart-rate band**, next steps (§14 defines the profile): uncertainty and comparison of two periods, then a speed-heart-rate curve with an index per run.
+- **Speed by heart-rate band**, next steps (§13 defines the profile): uncertainty and comparison of two periods, then a speed-heart-rate curve with an index per run.
 
-## 12. Versions
 
-| Version | Date | Changes |
-|---|---|---|
-| `speed-by-hr-band-1` (calibration) | 2026-12-13 | Result also lists empty bands, bounds in bpm and the number of runs of the period (display only; the computation is unchanged) |
-| `speed-by-hr-band-1` (calibration) | 2026-12-11 | First version: profile of speed by heart-rate band over a period (§14) |
-| `ef-1` (calibration) | 2026-11-15 | Confidence interval of the trend and verdict (`improving`, `declining`, `unclear`) |
-| `ef-1` (calibration) | 2026-11-14 | Warm-up removed; grade from Garmin's corrected elevation; flag `above_aerobic_ceiling` |
-| `ef-1` (calibration) | 2026-11-13 | Trends: 4-week average, Theil–Sen line and change |
-| `ef-1` (calibration) | 2026-11-11 | Steadiness threshold 0.10 → 0.05; decoupling code `negative` |
-| `ef-1` | 2026-11 | First version, lap granularity |
 
-Every result carries the version that produced it.
-
-## 13. Sources
+## 12. Sources
 
 - Joe Friel, TrainingPeaks — *Efficiency Factor and Decoupling*: <https://trainingpeaks.com/blog/efficiency-factor-and-decoupling>
 - Joe Friel, TrainingPeaks — *The Efficiency Factor in Running*: <https://www.trainingpeaks.com/blog/the-efficiency-factor-in-running/>
@@ -170,10 +158,10 @@ Every result carries the version that produced it.
 - Theil H. (1950), *A rank-invariant method of linear and polynomial regression analysis*, Proc. Koninklijke Nederlandse Akademie van Wetenschappen 53.
 - Sen P. K. (1968), *Estimates of the regression coefficient based on Kendall's tau*, Journal of the American Statistical Association 63(324), 1379–1389 — trend line and confidence interval of its slope.
 - Minetti A. E. et al. (2002), *Energy cost of walking and running at extreme uphill and downhill slopes*, Journal of Applied Physiology 93(3).
-- Vesterinen V. et al. (2017), *A submaximal running test with post-exercise cardiac autonomic and neuromuscular function in monitoring endurance training adaptation*, Journal of Strength and Conditioning Research, doi:10.1519/JSC.0000000000001458 — stages at 70, 80 and 90 % of HRmax; the speed at 90 % is the most sensitive to training adaptation (§14).
-- Schimpchen J., Freitas Correia P., Meyer T. (2023), *Minimally invasive ways to monitor changes in cardiocirculatory fitness in running-based sports: a systematic review*, International Journal of Sports Medicine 44(2), 95–107, doi:10.1055/a-1925-7468 — heart rate at a standardised submaximal speed follows changes in aerobic fitness in most studies, more clearly at higher intensity (§14).
+- Vesterinen V. et al. (2017), *A submaximal running test with post-exercise cardiac autonomic and neuromuscular function in monitoring endurance training adaptation*, Journal of Strength and Conditioning Research, doi:10.1519/JSC.0000000000001458 — stages at 70, 80 and 90 % of HRmax; the speed at 90 % is the most sensitive to training adaptation (§13).
+- Schimpchen J., Freitas Correia P., Meyer T. (2023), *Minimally invasive ways to monitor changes in cardiocirculatory fitness in running-based sports: a systematic review*, International Journal of Sports Medicine 44(2), 95–107, doi:10.1055/a-1925-7468 — heart rate at a standardised submaximal speed follows changes in aerobic fitness in most studies, more clearly at higher intensity (§13).
 
-## 14. Speed by heart-rate band
+## 13. Speed by heart-rate band
 
 > Algorithm `speed-by-hr-band-1` (point granularity, **in calibration**: its thresholds may still be adjusted on real runs).
 

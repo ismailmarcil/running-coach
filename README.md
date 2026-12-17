@@ -33,7 +33,7 @@ Lap by lap pace and heart rate, the run types (`easy`, `long`, `tempo`, `interva
 This page gathers evidence to help answer questions about your progress. There is one question so far, **is my aerobic endurance improving?**, looked at from two sides:
 
 - **Efficiency factor (EF)**: the distance covered per heartbeat on the steady, aerobic part of each run, with a 4-week average and the change over the period along a robust trend line ([§5](science.md#5-efficiency-factor-ef), [§9](science.md#9-trends-over-time)).
-- **Pace by heart-rate band**: how fast you run in each band of your maximum heart rate. A band with fewer than 6 runs gets no pace ([§14](science.md#14-speed-by-heart-rate-band)).
+- **Pace by heart-rate band**: how fast you run in each band of your maximum heart rate. A band with fewer than 6 runs gets no pace ([§13](science.md#13-speed-by-heart-rate-band)).
 
 ### Aero, the optional coach
 
